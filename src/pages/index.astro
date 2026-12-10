@@ -55,16 +55,16 @@ const homepageStructuredData = [
     description="Discover brand and venue event opportunities across India with filters for city, format, date, and scale."
     structuredData={homepageStructuredData}
 >
-    <header class="p-8 border-b brutalist-border flex flex-col md:flex-row md:justify-between md:items-end gap-4">
-        <h1 class="text-6xl font-black tracking-tighter uppercase">Warehouse47</h1>
+    <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col md:flex-row md:justify-between md:items-end gap-4">
+        <h1 class="text-[clamp(2rem,10vw,3.75rem)] font-black tracking-tighter uppercase">Warehouse47</h1>
         <div class="text-left md:text-right mono text-[10px] opacity-50 tracking-[0.2em] uppercase">
             [ STATUS: ACTIVE ]
         </div>
     </header>
 
-    <section class="border-b brutalist-border bg-white/5 p-4 px-8 grid grid-cols-1 md:grid-cols-4 gap-4 mono text-xs uppercase">
+    <section class="border-b brutalist-border p-4 sm:px-6 md:px-8 bg-white/5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mono text-xs uppercase">
         <div class="flex items-center gap-4 w-full md:w-auto">
-            <span class="opacity-50 tracking-widest">[DATE]</span>
+            <span class="filter-control-label opacity-50 tracking-widest">[DATE]</span>
             <select id="filter-date" class="bg-black text-white border border-white/20 p-2 w-full outline-none hover:bg-white hover:text-black transition-none cursor-pointer appearance-none rounded-none">
                 <option value="ALL">ALL_DATES</option>
                 {dateFilterOptions.map((dateOption) => (
@@ -74,7 +74,7 @@ const homepageStructuredData = [
         </div>
 
         <div class="flex items-center gap-4 w-full md:w-auto">
-            <span class="opacity-50 tracking-widest">[SCALE]</span>
+            <span class="filter-control-label opacity-50 tracking-widest">[SCALE]</span>
             <select id="filter-scale" class="bg-black text-white border border-white/20 p-2 w-full outline-none hover:bg-white hover:text-black transition-none cursor-pointer appearance-none rounded-none">
                 <option value="ALL">ALL_SCALES</option>
                 {scaleOptions.map((scale) => (
@@ -84,7 +84,7 @@ const homepageStructuredData = [
         </div>
 
         <div class="flex items-center gap-4 w-full md:w-auto">
-            <span class="opacity-50 tracking-widest">[CITY]</span>
+            <span class="filter-control-label opacity-50 tracking-widest">[CITY]</span>
             <select id="filter-city" class="bg-black text-white border border-white/20 p-2 w-full outline-none hover:bg-white hover:text-black transition-none cursor-pointer appearance-none rounded-none">
                 <option value="ALL">ALL_CITIES</option>
                 {cityOptions.map((city) => (
@@ -94,14 +94,14 @@ const homepageStructuredData = [
         </div>
 
         <div class="flex items-center gap-4 w-full md:w-auto">
-            <span class="opacity-50 tracking-widest">[VENUE]</span>
+            <span class="filter-control-label opacity-50 tracking-widest">[VENUE]</span>
             <select id="filter-venue" disabled class="bg-black text-white border border-white/20 p-2 w-full outline-none hover:bg-white hover:text-black transition-none cursor-pointer appearance-none rounded-none disabled:opacity-40">
                 <option value="ALL">SELECT_CITY_FIRST</option>
             </select>
         </div>
     </section>
 
-    <section class="border-b brutalist-border bg-white/5 px-8 pb-4 mono text-xs uppercase">
+    <section class="border-b brutalist-border bg-white/5 px-4 sm:px-6 md:px-8 pb-4 mono text-xs uppercase">
         <div class="type-filter-row w-full pt-4">
             <span class="type-filter-label opacity-50 tracking-widest">[TYPE]</span>
             <div class="type-filter-bar" role="group" aria-label="Event type filters">
@@ -122,7 +122,7 @@ const homepageStructuredData = [
 
     <section class="min-h-screen">
         <!-- UPDATED HEADERS: Added Category -->
-        <div class="grid grid-cols-12 px-8 py-4 mono text-[11px] md:text-sm opacity-60 uppercase border-b brutalist-border hidden md:grid tracking-[0.12em]">
+        <div class="grid grid-cols-12 px-4 sm:px-6 md:px-8 py-4 mono text-[11px] md:text-sm opacity-60 uppercase border-b brutalist-border hidden lg:grid tracking-[0.12em]">
             <div class="col-span-2">Date</div>
             <div class="col-span-2">Location</div>
             <div class="col-span-4">Identity</div>
@@ -133,16 +133,16 @@ const homepageStructuredData = [
         <div id="events-container">
             <!-- SEEDING DESK -->
             <a href="/seeding" class="group block border-b brutalist-border hover:bg-white transition-none">
-                <div class="grid grid-cols-1 md:grid-cols-12 px-8 py-8 md:py-12 items-center group-hover:text-black transition-none uppercase gap-4 md:gap-0">
-                    <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
-                    <div class="md:col-span-2 mono text-xl md:text-2xl tracking-[0.04em]">Multi-City / Remote</div>
-                    <div class="md:col-span-4 text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-seeding-desk">
+                <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">Multi-City / Remote</div>
+                    <div class="lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-seeding-desk">
                         Seeding Desk
                     </div>
-                    <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-70 group-hover:opacity-100">
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
                         Seeding
                     </div>
-                    <div class="md:col-span-2 text-left md:text-right mono text-xl md:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
+                    <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
                         //Sourcing + Amplification
                     </div>
                 </div>
@@ -150,16 +150,16 @@ const homepageStructuredData = [
 
             <!-- BEST PRACTICES -->
             <a href="/best-practices" class="group block border-b brutalist-border hover:bg-white transition-none">
-                <div class="grid grid-cols-1 md:grid-cols-12 px-8 py-8 md:py-12 items-center group-hover:text-black transition-none uppercase gap-4 md:gap-0">
-                    <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
-                    <div class="md:col-span-2 mono text-xl md:text-2xl tracking-[0.04em]">Strategy / Execution</div>
-                    <div class="md:col-span-4 text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-execution-playbook">
+                <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">Strategy / Execution</div>
+                    <div class="lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-execution-playbook">
                         Best Practices
                     </div>
-                    <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-70 group-hover:opacity-100">
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
                         Frameworks
                     </div>
-                    <div class="md:col-span-2 text-left md:text-right mono text-xl md:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
+                    <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
                         //Case studies + tactics
                     </div>
                 </div>
@@ -167,16 +167,16 @@ const homepageStructuredData = [
 
             <!-- PORTFOLIO -->
             <a href="/portfolio" class="group block border-b brutalist-border hover:bg-white transition-none">
-                <div class="grid grid-cols-1 md:grid-cols-12 px-8 py-8 md:py-12 items-center group-hover:text-black transition-none uppercase gap-4 md:gap-0">
-                    <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
-                    <div class="md:col-span-2 mono text-xl md:text-2xl tracking-[0.04em]">Historical Execution</div>
-                    <div class="md:col-span-4 text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-execution-playbook">
+                <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">Historical Execution</div>
+                    <div class="lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-execution-playbook">
                         Portfolio
                     </div>
-                    <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-70 group-hover:opacity-100">
+                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
                         Case Studies
                     </div>
-                    <div class="md:col-span-2 text-left md:text-right mono text-xl md:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
+                    <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
                         //Reviews + Results
                     </div>
                 </div>
@@ -193,20 +193,20 @@ const homepageStructuredData = [
                     data-city={event._normalized?.city || 'Location TBA'}
                     data-venue={event._normalized?.venue || 'Venue TBA'}
                 >
-                    <div class="grid grid-cols-1 md:grid-cols-12 px-8 py-8 md:py-12 items-center group-hover:text-black transition-none uppercase gap-4 md:gap-0">
-                        <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">{event.dateDisplay}</div>
-                        <div class="md:col-span-2 mono text-xl md:text-2xl tracking-[0.04em]">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
+                        <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">{event.dateDisplay}</div>
+                        <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">
                             {event._normalized?.country
                                 ? `${event._normalized?.city || 'Location TBA'}, ${event._normalized.country}`
                                 : event._normalized?.city || 'Location TBA'}
                         </div>
-                        <div class={`md:col-span-4 text-5xl md:text-6xl font-black tracking-tighter ${event.status === 'sold_out' ? 'line-through decoration-4' : ''}`} transition:name={`title-${event.slug}`}>
+                        <div class={`lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter ${event.status === 'sold_out' ? 'line-through decoration-4' : ''}`} transition:name={`title-${event.slug}`}>
                             {event.title}
                         </div>
-                        <div class="md:col-span-2 mono text-xl md:text-2xl font-medium opacity-70 group-hover:opacity-100">
+                        <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
                             {event.category}
                         </div>
-                        <div class="md:col-span-2 text-left md:text-right mono text-xl md:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
+                        <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
                             //{event._normalized?.cleanType || 'General'}
                         </div>
                     </div>
@@ -331,12 +331,20 @@ const homepageStructuredData = [
 
 <style>
     /* Styling remains as per your layout */
+    .filter-control-label {
+        flex: 0 0 5.5rem;
+        white-space: nowrap;
+    }
+
     .type-filter-bar {
         display: flex;
         align-items: stretch;
         gap: 0.5rem;
-        flex: 1;
+        flex: 1 1 0;
+        min-width: 0;
+        max-width: 100%;
         overflow-x: auto;
+        scrollbar-width: none;
         padding: 0.5rem;
         border: 1px solid rgba(255, 255, 255, 0.35);
         background: rgba(0, 0, 0, 0.98);
@@ -347,6 +355,11 @@ const homepageStructuredData = [
         align-items: center;
         gap: 1rem;
         width: 100%;
+        min-width: 0;
+    }
+
+    .type-filter-bar::-webkit-scrollbar {
+        display: none;
     }
 
     .type-filter-label {
@@ -394,6 +407,8 @@ const homepageStructuredData = [
             flex-direction: column;
         }
         .type-filter-bar {
+            flex: 0 0 auto;
+            align-self: stretch;
             width: 100%;
         }
     }

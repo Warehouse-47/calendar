@@ -13,13 +13,13 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 ---
 <Layout title={`${entry.Title} | Portfolio`} description={entry.About}>
-  <header class="p-8 border-b brutalist-border flex justify-between items-end">
+  <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3">
     <a href="/portfolio" class="mono text-xs opacity-60 hover:opacity-100">[ &lt;- BACK_TO_PORTFOLIO ]</a>
     <div class="mono text-[10px] opacity-50 uppercase">[ REVIEW_REPORT // {entry.slug} ]</div>
   </header>
 
   <!-- Hero Section -->
-  <section class="border-b brutalist-border px-8 py-12 uppercase bg-white/[0.02]">
+  <section class="border-b brutalist-border px-4 sm:px-6 md:px-8 py-8 md:py-12 uppercase bg-white/[0.02]">
     <div class="max-w-7xl mx-auto">
       <p class="mono text-xs opacity-60 mb-3 tracking-widest">{entry.Category} // {entry.Location}</p>
       <h1 class="text-5xl md:text-8xl font-black tracking-tighter leading-none">{entry.Title}</h1>
@@ -28,7 +28,7 @@ const { entry } = Astro.props;
 
   <section class="grid grid-cols-1 md:grid-cols-12 gap-0 min-h-[60vh]">
     <!-- LEFT SIDEBAR: The "Spec Sheet" -->
-    <div class="md:col-span-4 border-b md:border-b-0 md:border-r brutalist-border p-8 mono text-xs uppercase bg-white/5 flex flex-col gap-8">
+    <div class="md:col-span-4 border-b md:border-b-0 md:border-r brutalist-border p-4 sm:p-6 md:p-8 mono text-xs uppercase bg-white/5 flex flex-col gap-6 md:gap-8">
       
       <div class="space-y-6">
         <div class="group">
@@ -67,7 +67,7 @@ const { entry } = Astro.props;
     </div>
 
     <!-- RIGHT CONTENT: The Narrative -->
-    <div class="md:col-span-8 p-8 md:p-16 flex flex-col">
+    <div class="md:col-span-8 p-4 sm:p-6 md:p-10 lg:p-16 flex flex-col">
       <div class="max-w-3xl">
         <h3 class="mono text-[10px] uppercase opacity-40 mb-6 tracking-widest">[ Executive_Summary ]</h3>
         <p class="text-2xl md:text-4xl leading-relaxed uppercase font-black tracking-tighter">

@@ -1,13 +1,25 @@
 import type { APIRoute } from 'astro';
+import portfolioData from '../data/portfolio.generated.json';
 import { getEvents } from '../lib/events';
 
 function getBaseUrl() {
   const configured = String(import.meta.env.PUBLIC_SITE_URL ?? '').trim();
   if (!configured) {
-    return 'https://example.com';
+    throw new Error('PUBLIC_SITE_URL must be set to generate the sitemap.');
   }
 
-  return configured.replace(/\/$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(configured);
+  } catch {
+    throw new Error('PUBLIC_SITE_URL must be an absolute HTTP or HTTPS URL.');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('PUBLIC_SITE_URL must be an absolute HTTP or HTTPS URL.');
+  }
+
+  return configured.replace(/\/+$/, '');
 }
 
 function xmlEscape(value: string) {
@@ -21,24 +33,37 @@ function xmlEscape(value: string) {
 
 export const GET: APIRoute = async () => {
   const baseUrl = getBaseUrl();
-  const today = new Date().toISOString().split('T')[0];
 
   const staticPaths = [
     '/',
     '/seeding',
+    '/best-practices',
+    '/portfolio',
     '/collaboration/brands',
     '/collaboration/artists',
-    '/tayles',
-    '/tayles/cabinet-of-tayles',
-    '/tayles/advocate-tayles',
-    '/tayles/tayles-and-tempo',
-    '/tayles/once-upon-a-tayles',
-    '/tayles/teppanyaki',
+    '/collaboration/influencers',
   ];
 
-  const events = await getEvents();
+  const events = (await getEvents()) as Array<{ slug: string }>;
   const eventPaths = events.map((event) => `/events/${event.slug}`);
-  const allPaths = [...new Set([...staticPaths, ...eventPaths])];
+  const portfolioCategories = portfolioData.Category ?? [];
+  const categoryPaths = portfolioCategories.map((category) => {
+    const categorySlug =
+      category.Category_URL?.replace('/portfolio/', '') ||
+      category.Category.toLowerCase().replace(/\s+/g, '-');
+    return `/portfolio/${categorySlug}`;
+  });
+  const activationPaths = (portfolioData.Activation ?? []).map(
+    (activation) => `/portfolio/activation/${activation.slug}`,
+  );
+  const allPaths = [
+    ...new Set([
+      ...staticPaths,
+      ...eventPaths,
+      ...categoryPaths,
+      ...activationPaths,
+    ]),
+  ];
 
   const urls = allPaths
     .map((path) => {
@@ -46,7 +71,6 @@ export const GET: APIRoute = async () => {
       return [
         '  <url>',
         `    <loc>${xmlEscape(loc)}</loc>`,
-        `    <lastmod>${today}</lastmod>`,
         '  </url>',
       ].join('\n');
     })

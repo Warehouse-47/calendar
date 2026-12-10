@@ -9,17 +9,41 @@
 @layer base {
   html {
     @apply bg-black text-white selection:bg-white selection:text-black;
-    scrollbar-gutter: stable;
+    scrollbar-gutter: auto;
   }
 
   body {
     @apply antialiased overflow-x-hidden cursor-crosshair;
     font-family: Inter, sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .grid > *,
+  .flex > * {
+    min-width: 0;
+  }
+
+  img,
+  video,
+  canvas,
+  iframe {
+    max-width: 100%;
   }
 
   *:focus {
     outline: none;
     @apply ring-1 ring-white ring-offset-2 ring-offset-black;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      scrollbar-gutter: stable;
+    }
   }
 }
 

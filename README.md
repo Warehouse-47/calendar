@@ -5,6 +5,7 @@ Astro app for browsing experiential events with brutalist monochrome styling and
 ## Local development
 
 - Copy `.env.example` to `.env`.
+- Set `PUBLIC_SITE_URL` to the canonical production origin; it is required to generate canonical metadata and the sitemap.
 - Set `PUBLIC_GOOGLE_SHEET_CSV_URL` for runtime sheet fetch.
 - Set `PUBLIC_COLLABORATION_SHEET_URL` for the Brand / Artist collaboration pages.
 - Set `PUBLIC_INTEREST_APPS_SCRIPT_URL` to your Google Apps Script Web App URL for interest form submissions.
@@ -15,8 +16,7 @@ Astro app for browsing experiential events with brutalist monochrome styling and
 	- `PUBLIC_RARE_CLUB_WEBSITE_URL`
 - Each link button is shown only when that specific URL is set.
 - `/seeding` now covers seeding, amplification, and long-term creator collaboration briefs.
-- `/seeding` also links to dedicated `/collaboration/brands` and `/collaboration/artists` pages.
-- `/in-store-activation` is a dedicated showcase page for retail activation decks and store takeover concepts.
+- `/seeding` also links to dedicated `/collaboration/brands`, `/collaboration/artists`, and `/collaboration/influencers` pages.
 - You can use either a normal Google Sheets viewer/edit link or a direct CSV link.
 - Run `npm run dev`.
 
@@ -26,7 +26,6 @@ Astro app for browsing experiential events with brutalist monochrome styling and
 	- `Attend`: attendee name, people count, travel origin, preferred update channel, contact detail.
 	- `Associate`: brand details, brand category, contact details, deliverable mandate, approximate budget range, and notes.
 - `/seeding` includes a dedicated lead form for seeding, amplification, and influencer marketing briefs.
-- `/in-store-activation` is a showcase route for A|X, WhiteCrow, Diesel, and future retail activation decks.
 - Forms submit JSON via `POST` to `PUBLIC_INTEREST_APPS_SCRIPT_URL`.
 - Recommended Apps Script setup:
 	- Publish as Web App with access allowed for anonymous submissions (or your desired auth model).
@@ -85,3 +84,9 @@ Workflow: `.github/workflows/sync-events.yml`
 - Triggers every 6 hours and on manual dispatch.
 - Requires repo secret: `GOOGLE_SHEET_CSV_URL`.
 - Commits updated `src/data/events.generated.json` automatically.
+
+## Sitemap
+
+- `/sitemap.xml` includes the live static pages, event detail pages, portfolio categories and activation reports, and collaboration collections.
+- Event and portfolio detail URLs are derived from their generated JSON data so the sitemap stays aligned with the pages produced at build time. Collaboration collection URLs are listed explicitly.
+- Set `PUBLIC_SITE_URL` to the canonical production origin when building. The sitemap fails clearly if it is missing or invalid rather than publishing placeholder URLs.
