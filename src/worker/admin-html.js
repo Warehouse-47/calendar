@@ -103,10 +103,12 @@ export function adminHtml() {
     ['title','Title'], ['dateDisplay','Date (e.g. December 2026 / 15 November 2026 / TBA)'], ['type','Type (filter chip)'],
     ['category','Category (display)'], ['locationDisplay','Location'], ['venue','Venue'], ['footfall','Footfall'],
     ['format','Format'], ['partnershipCategories','Partnership Categories'], ['about','About'], ['remark','Remark'],
+    ['eventFlyer','Presentation Deck URL (shows as the Open Presentation Deck button on the event page)'],
   ];
   const DB_KEY = {
     title:'title', type:'type', category:'category', dateDisplay:'date_display', locationDisplay:'location', venue:'venue',
     footfall:'footfall', format:'format', partnershipCategories:'partnership_categories', about:'about', remark:'remark',
+    eventFlyer:'media_url',
   };
   const TITLE_KEYS = ['title','Title','Event','event','Artist','artist','Brand Name','Influencer Name'];
   const SUB_KEYS = ['category','Category','Type','status','Status','dateDisplay'];
