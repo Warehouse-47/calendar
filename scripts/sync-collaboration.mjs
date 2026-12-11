@@ -1,9 +1,9 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Papa from 'papaparse';
-import { COLLABORATION_SCHEMA, COLLABORATION_SECTIONS, normalizeCollaborationRows } from '../src/lib/collaboration-core.js';
+import { COLLABORATION_SECTIONS, normalizeCollaborationRows } from '../src/lib/collaboration-core.js';
 import { toGoogleSheetCsvUrl } from '../src/lib/google-sheet-url.js';
+import { parseCsvRows, describeCsvIssues } from '../src/lib/csv.js';
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUTPUT_PATH = resolve(PROJECT_ROOT, 'src/data/collaboration.generated.json');
@@ -76,6 +76,7 @@ if (!sheetUrl) {
 }
 
 const output = {};
+const warnings = [];
 
 for (const sectionName of COLLABORATION_SECTIONS) {
   const csvUrl = toGoogleSheetCsvUrl(sheetUrl, sectionName);
@@ -90,13 +91,16 @@ for (const sectionName of COLLABORATION_SECTIONS) {
   }
 
   const csvText = await response.text();
-  const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+  // Strict parse: duplicate meaningful headers FAIL; blank trailing columns
+  // are dropped; blank headers WITH data get reported for review.
+  const parsed = parseCsvRows(csvText, { context: `Collaboration/${sectionName}` });
+  warnings.push(...describeCsvIssues(parsed, { context: `Collaboration/${sectionName}` }));
 
-  if (parsed.errors.length > 0) {
-    throw new Error(`CSV parse failed for ${sectionName}: ${parsed.errors[0].message}`);
-  }
+  output[sectionName] = normalizeCollaborationRows(parsed.rows, sectionName);
+}
 
-  output[sectionName] = normalizeCollaborationRows(parsed.data, sectionName);
+for (const warning of warnings) {
+  console.warn(warning);
 }
 
 const nextJson = `${JSON.stringify(output, null, 2)}\n`;
@@ -113,6 +117,10 @@ if (currentJson === nextJson) {
   process.exit(0);
 }
 
-await writeFile(OUTPUT_PATH, nextJson, 'utf-8');
+// Atomic replace: tmp file + rename, so a failed sync never leaves a truncated
+// collaboration.generated.json behind.
+const tempPath = `${OUTPUT_PATH}.tmp`;
+await writeFile(tempPath, nextJson, 'utf-8');
+await rename(tempPath, OUTPUT_PATH);
 
 console.log('Synced collaboration data to src/data/collaboration.generated.json');

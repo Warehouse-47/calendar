@@ -1,7 +1,7 @@
-import Papa from 'papaparse';
 import generatedEvents from '../data/events.generated.json';
-import { MONTHS, getUniqueLocations, normalizeEvents } from './events-core.js';
+import { MONTHS, getUniqueLocations, normalizeEvents, groupEventsByLifecycle, computeLifecycle, parseEventDate } from './events-core.js';
 import { toGoogleSheetCsvUrl } from './google-sheet-url.js';
+import { parseCsvRows } from './csv.js';
 
 const sheetInputUrl = import.meta.env.GOOGLE_SHEET_CSV_URL ?? import.meta.env.PUBLIC_GOOGLE_SHEET_CSV_URL;
 const SHEET_CSV_URL = toGoogleSheetCsvUrl(sheetInputUrl);
@@ -19,13 +19,12 @@ async function fetchSheetEvents() {
   }
 
   const csvText = await response.text();
-  const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+  // Strict parse keeps build behavior identical to the sync scripts: blank
+  // trailing columns are dropped, duplicate meaningful headers fail loudly,
+  // unnamed data columns are reported instead of silently renamed.
+  const parsed = parseCsvRows(csvText, { context: 'Events sheet' });
 
-  if (parsed.errors.length > 0) {
-    throw new Error(`CSV parse failed: ${parsed.errors[0].message}`);
-  }
-
-  return normalizeEvents(parsed.data);
+  return normalizeEvents(parsed.rows);
 }
 
 export async function getEvents() {
@@ -47,4 +46,4 @@ export async function getEvents() {
   return cachedEvents;
 }
 
-export { MONTHS, getUniqueLocations };
+export { MONTHS, getUniqueLocations, groupEventsByLifecycle, computeLifecycle, parseEventDate };

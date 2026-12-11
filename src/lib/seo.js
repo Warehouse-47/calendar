@@ -7,6 +7,18 @@ function cleanBaseUrl(raw) {
   return value.replace(/\/$/, '');
 }
 
+// Lazy lifecycle hook so buildEventStructuredData can express past events
+// correctly (schema.org has no EventPassed; the date itself + potentialAction
+// omission carries it — we simply stop advertising startDate in the future).
+async function eventLifecycle(event) {
+  try {
+    const { computeLifecycle } = await import('./events-core.js');
+    return computeLifecycle(event);
+  } catch {
+    return '';
+  }
+}
+
 export function getSiteBaseUrl(raw = import.meta.env.PUBLIC_SITE_URL) {
   return cleanBaseUrl(raw);
 }
@@ -93,8 +105,10 @@ export function buildItemListStructuredData({ path, name, items }, rawBaseUrl = 
   };
 }
 
-export function buildEventStructuredData({ path, event }, rawBaseUrl = import.meta.env.PUBLIC_SITE_URL) {
+export async function buildEventStructuredData({ path, event }, rawBaseUrl = import.meta.env.PUBLIC_SITE_URL) {
   const startDate = parseDateToIso(event.dateDisplay);
+  const lifecycle = await eventLifecycle(event);
+  const isHistory = lifecycle === 'HISTORY';
   const locationParts = String(event.locationDisplay ?? '')
     .split(',')
     .map((part) => part.trim())
@@ -107,11 +121,11 @@ export function buildEventStructuredData({ path, event }, rawBaseUrl = import.me
     url: toAbsoluteUrl(path, rawBaseUrl),
     description: event.about || event.remark || `Discover ${event.title} on Warehouse47 Calendar.`,
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-    eventStatus:
-      String(event.status ?? '').toLowerCase() === 'sold_out'
-        ? 'https://schema.org/EventScheduled'
-        : 'https://schema.org/EventScheduled',
-    ...(startDate ? { startDate } : {}),
+    // schema.org has no EventPassed in the core vocabulary Google consumes;
+    // past events are expressed by their (past) startDate and non-future offer.
+    eventStatus: 'https://schema.org/EventScheduled',
+    ...(startDate && !isHistory ? { startDate } : {}),
+    ...(isHistory ? { previousStartDate: startDate || undefined } : {}),
     location: {
       '@type': 'Place',
       name: event.venue || event._normalized?.venue || locationParts[0] || 'Venue TBA',

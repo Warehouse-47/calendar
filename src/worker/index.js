@@ -1,0 +1,451 @@
+/**
+ * Calendar site worker: static assets (dist/) + admin at /admin.
+ *
+ * Static requests never reach this handler (only /admin* and /api/* are
+ * routed to the worker via run_worker_first); everything else is served
+ * straight from the edge asset manifest with 404-page fallback.
+ *
+ * Admin shares the SAME sheet pipeline as the build (src/lib/*-core.js) —
+ * Google Sheets stays the single editorial master.
+ *
+ * Secrets (wrangler secret put):
+ *   ADMIN_TOKEN   — bearer token for the admin UI/API (required)
+ *   GITHUB_TOKEN  — contents:write + workflows:write (real publishes)
+ *   GOOGLE_SERVICE_ACCOUNT_JSON — Editor service-account JSON (cell edits)
+ *
+ * Vars: GITHUB_OWNER/REPO/BRANCH/DEPLOY_WORKFLOW, EVENT_SHEET_ID,
+ * COLLAB_SHEET_ID, PORTFOLIO_SHEET_ID, DRY_RUN ("1" = publish is a no-op).
+ */
+
+import { normalizeEvents } from '../lib/events-core.js';
+import { normalizeCollaborationRows, COLLABORATION_SECTIONS } from '../lib/collaboration-core.js';
+import { buildPortfolioOutput } from '../lib/portfolio-core.js';
+import { toGoogleSheetCsvUrl } from '../lib/google-sheet-url.js';
+import { parseCsvRows } from '../lib/csv.js';
+import { adminHtml } from './admin-html.js';
+import { mirrorSnapshots } from './d1-snapshots.js';
+
+const SHEET_TABS = {
+  event: { sheetVar: 'EVENT_SHEET_ID', tab: null },
+  brand: { sheetVar: 'COLLAB_SHEET_ID', tab: 'Brand' },
+  artist: { sheetVar: 'COLLAB_SHEET_ID', tab: 'Artist' },
+  playbook: { sheetVar: 'COLLAB_SHEET_ID', tab: 'Playbook' },
+  influencer: { sheetVar: 'COLLAB_SHEET_ID', tab: 'Influencer' },
+  category: { sheetVar: 'PORTFOLIO_SHEET_ID', tab: 'Category' },
+  activation: { sheetVar: 'PORTFOLIO_SHEET_ID', tab: 'Activation' },
+};
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extraHeaders },
+  });
+}
+
+function timingSafeEqual(a, b) {
+  let mismatch = 0;
+  for (let i = 0; i < b.length; i += 1) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
+
+function checkAuth(request, env) {
+  const token = String(env.ADMIN_TOKEN ?? '');
+  if (!token) return { ok: false, error: 'ADMIN_TOKEN secret is not configured.' };
+  const header = request.headers.get('authorization') ?? '';
+  const expected = `Bearer ${token}`;
+  if (header.length !== expected.length || !timingSafeEqual(header, expected)) {
+    return { ok: false, error: 'Unauthorized' };
+  }
+  return { ok: true };
+}
+
+function sheetId(env, sectionKey) {
+  return String(env[SHEET_TABS[sectionKey].sheetVar] ?? '').trim();
+}
+
+const COLLAB_TABS = { brand: 'Brand', artist: 'Artist', playbook: 'Playbook', influencer: 'Influencer' };
+
+async function fetchSectionCsv(env, sectionKey) {
+  const sheetIdValue = sheetId(env, sectionKey);
+  if (!sheetIdValue) {
+    throw new Error(`${SHEET_TABS[sectionKey].sheetVar} is not configured.`);
+  }
+  const base = `https://docs.google.com/spreadsheets/d/${sheetIdValue}/edit`;
+  const tab = SHEET_TABS[sectionKey].tab;
+  const csvUrl = toGoogleSheetCsvUrl(base, tab ? { sheetName: tab, } : undefined);
+  const response = await fetch(csvUrl, { headers: { 'user-agent': 'W47-Admin' }, cf: { cacheTtl: 0 } });
+  if (!response.ok) {
+    throw new Error(`Sheet fetch failed for ${sectionKey}: status ${response.status}`);
+  }
+  return response.text();
+}
+
+function parseSheetCsv(csvText) {
+  return parseCsvRows(csvText, { context: 'admin' }).rows;
+}
+
+async function buildSectionRows(env, sectionKey) {
+  if (sectionKey === 'event') {
+    const csvText = await fetchSectionCsv(env, 'event');
+    return { rows: normalizeEvents(parseSheetCsv(csvText)), warnings: [] };
+  }
+  if (COLLAB_TABS[sectionKey]) {
+    const csvText = await fetchSectionCsv(env, sectionKey);
+    return { rows: normalizeCollaborationRows(parseSheetCsv(csvText), COLLAB_TABS[sectionKey]), warnings: [] };
+  }
+  if (sectionKey === 'activation' || sectionKey === 'category') {
+    const { output, warnings } = await buildPortfolioOutput(`https://docs.google.com/spreadsheets/d/${sheetId(env, 'activation')}/edit`);
+    return {
+      rows: sectionKey === 'activation' ? output.Activation : output.Category,
+      warnings: sectionKey === 'activation' ? warnings : [],
+    };
+  }
+  throw new Error(`Unknown section: ${sectionKey}`);
+}
+
+// --- Sheets write-back (only used when GOOGLE_SERVICE_ACCOUNT_JSON is set) ---
+
+function b64UrlFromBytes(bytes) {
+  let bin = '';
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b);
+  });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function stripPem(keyText) {
+  return String(keyText)
+    .replace(/-----BEGIN PRIVATE KEY-----/, '')
+    .replace(/-----END PRIVATE KEY-----/, '')
+    .replace(/\s+/g, '');
+}
+
+/** Standard base64 (with padding) — GitHub contents API requirement. */
+function standardBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b);
+  });
+  return btoa(bin);
+}
+
+async function getAccessToken(env) {
+  const credsJson = String(env.GOOGLE_SERVICE_ACCOUNT_JSON ?? '');
+  if (!credsJson) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON secret not configured.');
+  const creds = JSON.parse(credsJson);
+  const now = Math.floor(Date.now() / 1000);
+  const encoder = new TextEncoder();
+  const header = b64UrlFromBytes(encoder.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const payload = b64UrlFromBytes(
+    encoder.encode(
+      JSON.stringify({
+        iss: creds.client_email,
+        scope: 'https://www.googleapis.com/auth/spreadsheets',
+        aud: 'https://oauth2.googleapis.com/token',
+        iat: now,
+        exp: now + 3600,
+      }),
+    ),
+  );
+
+  const jwk = {
+    kty: 'RSA',
+    e: 'AQAB',
+    n: stripPem(creds.private_key),
+    d: stripPem(creds.private_key),
+    p: stripPem(creds.private_key),
+    q: stripPem(creds.private_key),
+    dp: stripPem(creds.private_key),
+    dq: stripPem(creds.private_key),
+    qi: stripPem(creds.private_key),
+  };
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(`${header}.${payload}`));
+  const jwt = `${header}.${payload}.${b64UrlFromBytes(new Uint8Array(sig))}`;
+
+  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }),
+  });
+  if (!tokenResponse.ok) {
+    throw new Error(`Google token exchange failed: ${await tokenResponse.text()}`);
+  }
+  return (await tokenResponse.json()).access_token;
+}
+
+/** Re-read the live sheet via the authenticated API; map slug → real row. */
+async function locateRow(env, sectionKey, slug) {
+  const conf = SHEET_TABS[sectionKey];
+  const token = await getAccessToken(env);
+  const tab = conf.tab ?? 'Sheet1';
+  const response = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId(env, sectionKey)}/values/${encodeURIComponent(`${tab}!A1:ZZ`)}`,
+    { headers: { authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok) throw new Error(`Sheets locate read failed: ${response.status}`);
+  const values = (await response.json()).values ?? [];
+  const headers = (values[0] ?? []).map((c) => String(c ?? '').trim());
+  const titleHeader = headers.find((h) => /^(event|title|artist|brand name|influencer name)$/i.test(h)) ?? headers[0];
+
+  const wanted = String(slug ?? '').toLowerCase();
+  for (let r = 1; r < values.length; r += 1) {
+    const row = values[r] ?? [];
+    const titleCell = String(row[headers.indexOf(titleHeader)] ?? '').trim();
+    const titleSlug = titleCell.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (titleSlug === wanted || titleCell.toLowerCase() === wanted || `#${r + 1}` === wanted) {
+      return { rowNumber: r + 1, headers };
+    }
+  }
+  return null;
+}
+
+async function writeSheetCell(env, sectionKey, { rowNumber, columnHeader, value }) {
+  const conf = SHEET_TABS[sectionKey];
+  const tab = conf.tab ?? 'Sheet1';
+  const token = await getAccessToken(env);
+  const range = `${tab}!${columnHeader}${rowNumber}`;
+  const response = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId(env, sectionKey)}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
+    {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ values: [[value]] }),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Sheets write failed: ${response.status} ${await response.text()}`);
+  }
+  return response.json();
+}
+
+// --- Publish: commit generated JSON to GitHub, dispatch site deploy ---
+
+async function publishToRepo(env, fileMap) {
+  const owner = String(env.GITHUB_OWNER ?? '');
+  const repo = String(env.GITHUB_REPO ?? '');
+  const branch = String(env.GITHUB_BRANCH ?? 'main');
+  const token = String(env.GITHUB_TOKEN ?? '');
+  if (!owner || !repo || !token) {
+    return { ok: false, error: 'GitHub publish is not configured (GITHUB_OWNER/GITHUB_REPO/GITHUB_TOKEN).' };
+  }
+
+  const api = `https://api.github.com/repos/${owner}/${repo}`;
+  const headers = {
+    authorization: `Bearer ${token}`,
+    accept: 'application/vnd.github+json',
+    'x-github-api-version': '2022-11-28',
+    'content-type': 'application/json',
+  };
+
+  const refResponse = await fetch(`${api}/git/ref/heads/${branch}`, { headers });
+  if (!refResponse.ok) return { ok: false, error: `Cannot read ${branch}: ${refResponse.status}` };
+
+  const commits = [];
+  for (const [path, content] of fileMap) {
+    const fileResponse = await fetch(`${api}/contents/${path}?ref=${branch}`, { headers });
+    const fileSha = fileResponse.ok ? (await fileResponse.json()).sha : undefined;
+
+    const putResponse = await fetch(`${api}/contents/${path}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        message: `chore(data): admin publish ${path.split('/').pop()}`,
+        // GitHub contents API requires STANDARD base64 (URL-safe alphabet is rejected).
+        content: standardBase64(content),
+        branch,
+        sha: fileSha,
+      }),
+    });
+    if (!putResponse.ok) {
+      return { ok: false, error: `GitHub commit failed for ${path}: ${putResponse.status} ${await putResponse.text()}` };
+    }
+    commits.push(path);
+  }
+
+  const workflow = String(env.GITHUB_DEPLOY_WORKFLOW ?? 'deploy-cloudflare.yml');
+  const dispatchResponse = await fetch(`${api}/actions/workflows/${workflow}/dispatches`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ ref: branch }),
+  });
+
+  if (!dispatchResponse.ok && dispatchResponse.status !== 204) {
+    return {
+      ok: true,
+      committed: commits,
+      warning: `Data committed but deploy dispatch returned ${dispatchResponse.status} — the push itself may already have triggered a deploy.`,
+    };
+  }
+  return { ok: true, committed: commits, dispatched: workflow };
+}
+
+// --- Router: only /admin and /api/* reach here ---
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.method === 'GET' && (path === '/admin' || path === '/admin/')) {
+      return new Response(adminHtml(), {
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+
+    if (path === '/health') {
+      return json({
+        ok: true,
+        service: 'w47-calendar',
+        hasAdminToken: Boolean(env.ADMIN_TOKEN),
+        hasGithub: Boolean(env.GITHUB_TOKEN),
+        hasGoogleCreds: Boolean(env.GOOGLE_SERVICE_ACCOUNT_JSON),
+      });
+    }
+
+    if (!path.startsWith('/api/')) {
+      return json({ ok: false, error: 'Not found' }, 404);
+    }
+
+    const auth = checkAuth(request, env);
+    if (!auth.ok) return json({ ok: false, error: auth.error }, 401);
+
+    if (request.method === 'GET' && path === '/api/preview') {
+      const section = url.searchParams.get('section') ?? 'event';
+      try {
+        const { rows, warnings } = await buildSectionRows(env, section);
+        return json({ ok: true, section, count: rows.length, rows, warnings });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 502);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/validate') {
+      const section = url.searchParams.get('section') ?? 'event';
+      try {
+        const { rows, warnings } = await buildSectionRows(env, section);
+        const slugs = rows.map((row) => String(row.slug ?? ''));
+        const dups = [...new Set(slugs.filter((s, i) => slugs.indexOf(s) !== i))];
+        return json({ ok: dups.length === 0, section, count: rows.length, duplicateSlugs: dups, warnings });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 200);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/export') {
+      const section = url.searchParams.get('section') ?? 'event';
+      try {
+        const { rows } = await buildSectionRows(env, section);
+        return new Response(toCsv(rows), {
+          headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 502);
+      }
+    }
+
+    if (request.method === 'POST' && path === '/api/edit') {
+      try {
+        const body = await request.json();
+        const { section, slug, columnHeader, value } = body ?? {};
+        if (!section || !columnHeader || typeof value !== 'string') {
+          return json({ ok: false, error: 'section, columnHeader and value are required.' }, 400);
+        }
+        if (String(env.READ_ONLY ?? '') === '1') {
+          return json({ ok: false, error: 'Admin is in READ_ONLY mode — sheet credentials not configured yet. Edits are disabled.' }, 409);
+        }
+        const target = await locateRow(env, section, slug);
+        if (!target) {
+          return json({ ok: false, error: `Row not found for slug "${slug}" in ${section}.` }, 404);
+        }
+        if (!target.headers.includes(columnHeader)) {
+          return json({ ok: false, error: `"${columnHeader}" is not a real header in the ${section} tab.` }, 400);
+        }
+        const result = await writeSheetCell(env, section, { rowNumber: target.rowNumber, columnHeader, value });
+        return json({ ok: true, updated: result });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 502);
+      }
+    }
+
+    if (request.method === 'POST' && path === '/api/publish') {
+      try {
+        const body = await request.json().catch(() => ({}));
+        const wants = Array.isArray(body?.sections) && body.sections.length > 0 ? body.sections : ['events', 'collaboration', 'portfolio'];
+        const fileMap = new Map();
+
+        if (wants.includes('events')) {
+          const { rows } = await buildSectionRows(env, 'event');
+          fileMap.set('src/data/events.generated.json', `${JSON.stringify(rows, null, 2)}\n`);
+        }
+        if (wants.includes('collaboration')) {
+          const output = {};
+          for (const name of COLLABORATION_SECTIONS) {
+            const csvText = await fetchSectionCsv(env, name.toLowerCase());
+            output[name] = normalizeCollaborationRows(parseSheetCsv(csvText), name);
+          }
+          fileMap.set('src/data/collaboration.generated.json', `${JSON.stringify(output, null, 2)}\n`);
+        }
+        if (wants.includes('portfolio')) {
+          const { output, warnings } = await buildPortfolioOutput(`https://docs.google.com/spreadsheets/d/${sheetId(env, 'activation')}/edit`);
+          fileMap.set('src/data/portfolio.generated.json', `${JSON.stringify(output, null, 2)}\n`);
+          if (warnings.length) fileMap.set('.admin-portfolio-warnings.txt', warnings.join('\n'));
+        }
+
+        if (String(env.DRY_RUN ?? '1') === '1') {
+          return json({ ok: true, dryRun: true, wouldWrite: [...fileMap.keys()] });
+        }
+
+        const result = await publishToRepo(env, fileMap);
+        if (result.ok) {
+          // Mirror the same JSON into D1 as the site's fast, same-origin backup.
+          result.mirrored = (await mirrorSnapshots(env, fileMap)).mirrored;
+        }
+        return json(result, result.ok ? 200 : 502);
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 502);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/backup-status') {
+      if (!env.DB) {
+        return json({ ok: true, configured: false, note: 'No D1 binding. Add the DB binding + snapshots table (docs/D1-BACKUP.md).' });
+      }
+      try {
+        const { results } = await env.DB.prepare('SELECT section, updated_at, LENGTH(payload) AS bytes FROM snapshots').all();
+        return json({ ok: true, configured: true, snapshots: results });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 502);
+      }
+    }
+
+    if (request.method === 'GET' && path.startsWith('/api/backup/')) {
+      const section = path.replace('/api/backup/', '').split('/')[0] ?? '';
+      const { readSnapshot } = await import('./d1-snapshots.js');
+      const data = await readSnapshot(env, section);
+      if (!data) return json({ ok: false, error: `No snapshot for ${section}` }, 404);
+      return new Response(JSON.stringify(data, null, 2), {
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+      });
+    }
+
+    return json({ ok: false, error: `No route: ${request.method} ${path}` }, 404);
+  },
+};
+
+function toCsv(rows) {
+  if (!rows.length) return '';
+  const headers = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  const escape = (value) => {
+    const text = String(value ?? '');
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const lines = [headers.join(',')];
+  rows.forEach((row) => {
+    lines.push(headers.map((h) => escape(row[h])).join(','));
+  });
+  return `${lines.join('\n')}\n`;
+}

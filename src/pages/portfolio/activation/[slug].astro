@@ -1,9 +1,20 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
 import portfolioData from '../../../data/portfolio.generated.json';
+import { extractDuplicates } from '../../../lib/slug.js';
 
 export async function getStaticPaths() {
   const data = portfolioData.Activation || [];
+  const slugs = data.map((entry) => entry.slug);
+  const duplicates = extractDuplicates(slugs);
+  if (duplicates.length > 0) {
+    // Build fails loudly instead of silently rendering one row and warning
+    // about a route conflict. Generated data should already be validated by
+    // the sync script; this is the final guard at build time.
+    throw new Error(
+      `Duplicate portfolio activation slugs: ${duplicates.join(', ')}. Re-run the portfolio sync or fix the sheet.`,
+    );
+  }
   return data.map((entry) => ({
     params: { slug: entry.slug },
     props: { entry },

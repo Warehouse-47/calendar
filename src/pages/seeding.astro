@@ -3,8 +3,6 @@ import Layout from '../layouts/Layout.astro';
 import { buildCollectionPageStructuredData } from '../lib/seo';
 
 const interestWebhookUrl = String(import.meta.env.PUBLIC_INTEREST_APPS_SCRIPT_URL ?? '').trim();
-const barcodeDeckUrl = String(import.meta.env.PUBLIC_BARCODE_DECK_URL ?? '').trim();
-const barcodeWebsiteUrl = String(import.meta.env.PUBLIC_BARCODE_WEBSITE_URL ?? '').trim();
 const rareClubDeckUrl = String(
   import.meta.env.PUBLIC_RARE_CLUB_DECK_URL ?? '',
 ).trim();
@@ -279,7 +277,9 @@ const pageStructuredData = [
 
     if (!form || !submit || !status) return;
 
-    const steps = Array.from(form.querySelectorAll('.form-step')) as HTMLElement[];
+    const formEl: HTMLFormElement = form;
+    const statusEl: HTMLParagraphElement = status;
+    const steps = Array.from(formEl.querySelectorAll('.form-step')) as HTMLElement[];
     const indicators = Array.from(document.querySelectorAll('.step-indicator')) as HTMLElement[];
     let currentStepIndex = 0;
 
@@ -298,8 +298,8 @@ const pageStructuredData = [
           ind.style.fontWeight = 'normal';
         }
       });
-      status.textContent = '';
-      status.classList.remove('seeding-status-error');
+      statusEl.textContent = '';
+      statusEl.classList.remove('seeding-status-error');
     }
 
     function validateCurrentStep(): boolean {
@@ -311,19 +311,19 @@ const pageStructuredData = [
         return false;
       }
       if (currentStepIndex === 0) {
-        const email = (form.querySelector('[name="seedingPocEmail"]') as HTMLInputElement).value.trim();
-        const phone = (form.querySelector('[name="seedingPocPhone"]') as HTMLInputElement).value.trim();
+        const email = (formEl.querySelector('[name="seedingPocEmail"]') as HTMLInputElement).value.trim();
+        const phone = (formEl.querySelector('[name="seedingPocPhone"]') as HTMLInputElement).value.trim();
         if (!email && !phone) {
-          status.textContent = '[ ERROR: Add at least one contact detail - email or phone. ]';
-          status.classList.add('seeding-status-error');
+          statusEl.textContent = '[ ERROR: Add at least one contact detail - email or phone. ]';
+          statusEl.classList.add('seeding-status-error');
           return false;
         }
       }
       if (currentStepIndex === 1) {
         const checkedNeeds = step.querySelectorAll('input[name="seedingServiceNeed"]:checked');
         if (checkedNeeds.length === 0) {
-          status.textContent = '[ ERROR: Select at least one service requirement. ]';
-          status.classList.add('seeding-status-error');
+          statusEl.textContent = '[ ERROR: Select at least one service requirement. ]';
+          statusEl.classList.add('seeding-status-error');
           return false;
         }
       }
@@ -346,14 +346,14 @@ const pageStructuredData = [
       });
     });
 
-    const endpoint = String(form.dataset.submitEndpoint || '').trim();
+    const endpoint = String(formEl.dataset.submitEndpoint || '').trim();
 
-    form.addEventListener('submit', async (event) => {
+    formEl.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!validateCurrentStep()) return;
       if (!endpoint) {
-        status.textContent = '[ ERROR: Submission endpoint is not configured. ]';
-        status.classList.add('seeding-status-error');
+        statusEl.textContent = '[ ERROR: Submission endpoint is not configured. ]';
+        statusEl.classList.add('seeding-status-error');
         return;
       }
 
@@ -381,7 +381,7 @@ const pageStructuredData = [
 
       submit.disabled = true;
       submit.textContent = 'Transmitting...';
-      status.textContent = '[ STATUS: Transmitting brief to server... ]';
+      statusEl.textContent = '[ STATUS: Transmitting brief to server... ]';
 
       try {
         const response = await fetch(endpoint, {
@@ -392,13 +392,13 @@ const pageStructuredData = [
 
         if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
 
-        status.textContent = '[ SUCCESS: Brief submitted. Team will reach out shortly. ]';
-        form.reset();
+        statusEl.textContent = '[ SUCCESS: Brief submitted. Team will reach out shortly. ]';
+        formEl.reset();
         currentStepIndex = 0;
         updateStepUI();
       } catch (error) {
-        status.textContent = `[ ERROR: ${error instanceof Error ? error.message : 'Submission failed.'} ]`;
-        status.classList.add('seeding-status-error');
+        statusEl.textContent = `[ ERROR: ${error instanceof Error ? error.message : 'Submission failed.'} ]`;
+        statusEl.classList.add('seeding-status-error');
       } finally {
         submit.disabled = false;
         submit.textContent = 'Submit Brief';

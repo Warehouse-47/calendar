@@ -37,7 +37,7 @@ const interestWebhookUrl = String(import.meta.env.PUBLIC_INTEREST_APPS_SCRIPT_UR
 const eventFlyerUrlRaw = String(eventData.eventFlyer ?? '').trim();
 const eventFlyerUrl = eventFlyerUrlRaw && !/^n\/?a$/i.test(eventFlyerUrlRaw) ? eventFlyerUrlRaw : '';
 const eventStructuredData = [
-  buildEventStructuredData({
+  await buildEventStructuredData({
     path: eventPath,
     event: eventData,
   }),

@@ -10,7 +10,13 @@
     "sync:events": "node scripts/sync-events.mjs",
     "sync:events:local": "node scripts/sync-events.mjs --env-file .env",
     "sync:collaboration": "node scripts/sync-collaboration.mjs",
-    "sync:collaboration:local": "node scripts/sync-collaboration.mjs --env-file .env"
+    "sync:collaboration:local": "node scripts/sync-collaboration.mjs --env-file .env",
+    "sync:portfolio": "node scripts/sync-portfolio.mjs",
+    "sync:portfolio:local": "node scripts/sync-portfolio.mjs --env-file .env",
+    "validate:data": "node scripts/validate-data.mjs",
+    "deploy": "npm run build && wrangler deploy",
+    "deploy:preview": "npm run build && wrangler versions upload",
+    "cf:dev": "wrangler dev"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
@@ -21,5 +27,8 @@
     "tailwindcss": "^4.2.1",
     "typescript": "^5.9.3",
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
   }
 }

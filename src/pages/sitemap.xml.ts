@@ -5,7 +5,11 @@ import { getEvents } from '../lib/events';
 function getBaseUrl() {
   const configured = String(import.meta.env.PUBLIC_SITE_URL ?? '').trim();
   if (!configured) {
-    throw new Error('PUBLIC_SITE_URL must be set to generate the sitemap.');
+    throw new Error(
+      'PUBLIC_SITE_URL is required to generate the sitemap and canonical URLs. ' +
+        'Set it in .env (local) and as a build environment variable in your CI/deploy pipeline, ' +
+        'e.g. PUBLIC_SITE_URL="https://calendar.warehouse47.com".',
+    );
   }
 
   let parsed: URL;
@@ -53,9 +57,13 @@ export const GET: APIRoute = async () => {
       category.Category.toLowerCase().replace(/\s+/g, '-');
     return `/portfolio/${categorySlug}`;
   });
-  const activationPaths = (portfolioData.Activation ?? []).map(
-    (activation) => `/portfolio/activation/${activation.slug}`,
-  );
+  const activationPaths = [
+    ...new Set(
+      (portfolioData.Activation ?? []).map(
+        (activation) => `/portfolio/activation/${activation.slug}`,
+      ),
+    ),
+  ];
   const allPaths = [
     ...new Set([
       ...staticPaths,

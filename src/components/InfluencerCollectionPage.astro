@@ -25,10 +25,9 @@ interface Props {
   path: string;
   sheetName: string;
   entries: InfluencerEntry[];
-  deckUrl: string;
 }
 
-const { title, description, eyebrow, intro, path, sheetName, entries, deckUrl } = Astro.props as Props;
+const { title, description, eyebrow, intro, path, sheetName, entries } = Astro.props as Props;
 
 function uniqueSorted(values: Array<string | undefined>) {
   return [...new Set(values.map((value) => String(value ?? '').trim()).filter((value) => value.length > 0))].sort((a, b) => a.localeCompare(b));

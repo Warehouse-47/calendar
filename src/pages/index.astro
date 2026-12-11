@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { MONTHS, getEvents } from '../lib/events';
+import { MONTHS, getEvents, groupEventsByLifecycle } from '../lib/events';
 import { buildCollectionPageStructuredData, buildItemListStructuredData } from '../lib/seo';
 
 type EventViewModel = {
@@ -21,6 +21,18 @@ type EventViewModel = {
 
 const events = (await getEvents()) as EventViewModel[];
 const dateFilterOptions = [...MONTHS, 'Not Confirmed'];
+
+// Lifecycle sections (owner spec): ACTIVE ≤3 days out, UPCOMING confirmed
+// beyond that, TENTATIVE = TBA/TBD, HISTORY = past. Grouped server-side; the
+// filter script below keeps working via data-lifecycle attributes.
+const sections = groupEventsByLifecycle(events);
+type LifecycleKey = keyof ReturnType<typeof groupEventsByLifecycle>;
+const SECTION_ORDER: Array<{ key: LifecycleKey; label: string }> = [
+    { key: 'ACTIVE', label: 'Active' },
+    { key: 'UPCOMING', label: 'Upcoming' },
+    { key: 'TENTATIVE', label: 'Tentative' },
+    { key: 'HISTORY', label: 'History' },
+];
 
 function uniqueSorted(values: string[]) {
     return [...new Set(values)]
@@ -120,6 +132,26 @@ const homepageStructuredData = [
         </div>
     </section>
 
+    <section class="border-b brutalist-border bg-white/5 px-4 sm:px-6 md:px-8 py-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3" role="navigation" aria-label="Site destinations">
+            <a href="/seeding" class="dest-button group" data-dest="seeding">
+                <span class="mono text-[10px] opacity-60 tracking-[0.18em] uppercase">// 01 · Source</span>
+                <span class="text-xl md:text-2xl font-black tracking-tighter uppercase">Seeding</span>
+                <span class="mono text-[10px] opacity-50 tracking-[0.08em] uppercase">// Creator sourcing + amplification</span>
+            </a>
+            <a href="/portfolio" class="dest-button group" data-dest="portfolio">
+                <span class="mono text-[10px] opacity-60 tracking-[0.18em] uppercase">// 02 · Proof</span>
+                <span class="text-xl md:text-2xl font-black tracking-tighter uppercase">Portfolio</span>
+                <span class="mono text-[10px] opacity-50 tracking-[0.08em] uppercase">// Execution reviews + results</span>
+            </a>
+            <a href="/best-practices" class="dest-button group" data-dest="best-practices">
+                <span class="mono text-[10px] opacity-60 tracking-[0.18em] uppercase">// 03 · Framework</span>
+                <span class="text-xl md:text-2xl font-black tracking-tighter uppercase">Best Practices</span>
+                <span class="mono text-[10px] opacity-50 tracking-[0.08em] uppercase">// Case studies + tactics</span>
+            </a>
+        </div>
+    </section>
+
     <section class="min-h-screen">
         <!-- UPDATED HEADERS: Added Category -->
         <div class="grid grid-cols-12 px-4 sm:px-6 md:px-8 py-4 mono text-[11px] md:text-sm opacity-60 uppercase border-b brutalist-border hidden lg:grid tracking-[0.12em]">
@@ -130,87 +162,49 @@ const homepageStructuredData = [
             <div class="col-span-2 text-right">Protocol</div>
         </div>
 
-        <div id="events-container">
-            <!-- SEEDING DESK -->
-            <a href="/seeding" class="group block border-b brutalist-border hover:bg-white transition-none">
-                <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">Multi-City / Remote</div>
-                    <div class="lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-seeding-desk">
-                        Seeding Desk
+        <div id="events-container" aria-live="polite">
+            {SECTION_ORDER.map((section) => (
+                <div class="lifecycle-section" data-lifecycle-section={section.key}>
+                    <div class="lifecycle-divider flex items-center gap-4 px-4 sm:px-6 md:px-8 py-5 border-b brutalist-border bg-white/[0.03] sticky top-0 z-10 uppercase">
+                        <span class="mono text-xs tracking-[0.3em] uppercase">{section.label}</span>
+                        <span class="mono text-[10px] opacity-40 tracking-[0.2em]">{sections[section.key].length} RECORDS</span>
+                        <span class="flex-1 border-t brutalist-border opacity-40" aria-hidden="true"></span>
                     </div>
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
-                        Seeding
-                    </div>
-                    <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
-                        //Sourcing + Amplification
-                    </div>
+                    {sections[section.key].map((event: EventViewModel) => (
+                        <a
+                            href={`/events/${event.slug}`}
+                            class="event-row group block border-b brutalist-border hover:bg-white transition-none"
+                            data-lifecycle={section.key}
+                            data-date-status={event._normalized?.dateStatus || 'Confirmed'}
+                            data-date={event.dateDisplay.toUpperCase()}
+                            data-type={event._normalized?.cleanType || 'Uncategorized'}
+                            data-scale={event._normalized?.scaleTier || 'Scale TBA'}
+                            data-city={event._normalized?.city || 'Location TBA'}
+                            data-venue={event._normalized?.venue || 'Venue TBA'}
+                        >
+                            <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
+                                <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">{event.dateDisplay}</div>
+                                <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">
+                                    {event._normalized?.country
+                                        ? `${event._normalized?.city || 'Location TBA'}, ${event._normalized.country}`
+                                        : event._normalized?.city || 'Location TBA'}
+                                </div>
+                                <div class={`lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter ${event.status === 'sold_out' ? 'line-through decoration-4' : ''}`} transition:name={`title-${event.slug}`}>
+                                    {event.title}
+                                </div>
+                                <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
+                                    {event.category}
+                                </div>
+                                <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
+                                    //{event._normalized?.cleanType || 'General'}
+                                </div>
+                            </div>
+                        </a>
+                    ))}
+                    {sections[section.key].length === 0 && (
+                        <div class="px-4 sm:px-6 md:px-8 py-8 mono text-[11px] opacity-35 uppercase tracking-widest border-b brutalist-border">[ NO {section.key} RECORDS ]</div>
+                    )}
                 </div>
-            </a>
-
-            <!-- BEST PRACTICES -->
-            <a href="/best-practices" class="group block border-b brutalist-border hover:bg-white transition-none">
-                <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">Strategy / Execution</div>
-                    <div class="lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-execution-playbook">
-                        Best Practices
-                    </div>
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
-                        Frameworks
-                    </div>
-                    <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
-                        //Case studies + tactics
-                    </div>
-                </div>
-            </a>
-
-            <!-- PORTFOLIO -->
-            <a href="/portfolio" class="group block border-b brutalist-border hover:bg-white transition-none">
-                <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">Always Open</div>
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">Historical Execution</div>
-                    <div class="lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter" transition:name="title-execution-playbook">
-                        Portfolio
-                    </div>
-                    <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
-                        Case Studies
-                    </div>
-                    <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
-                        //Reviews + Results
-                    </div>
-                </div>
-            </a>
-
-            {events.map((event: EventViewModel) => (
-                <a
-                    href={`/events/${event.slug}`}
-                    class="event-row group block border-b brutalist-border hover:bg-white transition-none"
-                    data-date-status={event._normalized?.dateStatus || 'Confirmed'}
-                    data-date={event.dateDisplay.toUpperCase()}
-                    data-type={event._normalized?.cleanType || 'Uncategorized'}
-                    data-scale={event._normalized?.scaleTier || 'Scale TBA'}
-                    data-city={event._normalized?.city || 'Location TBA'}
-                    data-venue={event._normalized?.venue || 'Venue TBA'}
-                >
-                    <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-10 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
-                        <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-80 md:opacity-100 tracking-[0.08em]">{event.dateDisplay}</div>
-                        <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl tracking-[0.04em]">
-                            {event._normalized?.country
-                                ? `${event._normalized?.city || 'Location TBA'}, ${event._normalized.country}`
-                                : event._normalized?.city || 'Location TBA'}
-                        </div>
-                        <div class={`lg:col-span-4 text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter ${event.status === 'sold_out' ? 'line-through decoration-4' : ''}`} transition:name={`title-${event.slug}`}>
-                            {event.title}
-                        </div>
-                        <div class="lg:col-span-2 mono text-base md:text-xl lg:text-2xl font-medium opacity-70 group-hover:opacity-100">
-                            {event.category}
-                        </div>
-                        <div class="lg:col-span-2 text-left lg:text-right mono text-base md:text-xl lg:text-2xl font-medium text-white/90 group-hover:text-white tracking-[0.04em]">
-                            //{event._normalized?.cleanType || 'General'}
-                        </div>
-                    </div>
-                </a>
             ))}
         </div>
         <div id="no-results" class="hidden p-16 text-center mono uppercase text-sm opacity-40 tracking-widest">
@@ -228,6 +222,7 @@ const homepageStructuredData = [
         const venueFilter = document.getElementById('filter-venue') as HTMLSelectElement | null;
         const typeButtons = document.querySelectorAll<HTMLButtonElement>('[data-type-filter]');
         const rows = document.querySelectorAll('.event-row');
+        const sections = document.querySelectorAll<HTMLElement>('[data-lifecycle-section]');
         const noResults = document.getElementById('no-results');
         let selectedType = 'ALL';
         const cityToVenues = new Map();
@@ -298,6 +293,15 @@ const homepageStructuredData = [
                     row.classList.add('hidden');
                 }
             });
+
+            // Collapse an entire lifecycle section (divider included) when none
+            // of its rows match the current filters.
+            sections.forEach((section) => {
+                const sectionRows = Array.from(section.querySelectorAll('.event-row'));
+                const anyVisible = sectionRows.some((row) => !row.classList.contains('hidden'));
+                section.classList.toggle('hidden', sectionRows.length > 0 && !anyVisible);
+            });
+
             if (visibleCount === 0) {
                 noResults?.classList.remove('hidden');
             } else {
@@ -410,6 +414,41 @@ const homepageStructuredData = [
             flex: 0 0 auto;
             align-self: stretch;
             width: 100%;
+        }
+    }
+
+    /* 3-button destination row (Seeding | Portfolio | Best Practices) */
+    .dest-button {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        padding: 1rem 1.15rem;
+        color: inherit;
+        transition: none;
+    }
+    .dest-button:hover {
+        background: #ffffff;
+        color: #000000;
+    }
+    .dest-button:hover span {
+        opacity: 1;
+    }
+
+    /* Lifecycle dividers */
+    .lifecycle-divider {
+        position: sticky;
+        top: 0;
+        backdrop-filter: blur(4px);
+    }
+    .lifecycle-section.hidden {
+        display: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .lifecycle-divider {
+            backdrop-filter: none;
+            background: #0a0a0a;
         }
     }
 </style>

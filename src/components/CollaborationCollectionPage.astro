@@ -22,6 +22,11 @@ interface CollaborationEntry {
   sheetName?: string;
 }
 
+// Music/artist streaming links are rendered from `otherLink` (the "Other"
+// button) — no separate spotifyLink field exists in the data pipeline.
+const hasSpotify = (entry: CollaborationEntry) =>
+  Boolean(entry.otherLink && /open\.spotify\.com|spotify/i.test(entry.otherLink));
+
 interface Props {
   title: string;
   description: string;
@@ -210,11 +215,11 @@ const categoryFilterOptions = ['ALL', ...categoryValues];
             </div>
           </div>
 
-          {(entry.instagramFollower || entry.instagramLink || entry.spotifyLink || entry.previousBrandCollaboration) && (
+          {(entry.instagramFollower || entry.instagramLink || hasSpotify(entry) || entry.previousBrandCollaboration) && (
             <div class="px-4 sm:px-6 md:px-8 pb-6 md:pb-8 mono text-[10px] uppercase opacity-70 grid gap-2 md:grid-cols-4 border-t brutalist-border/60 pt-4">
               {entry.instagramFollower && <p>Instagram Followers: {entry.instagramFollower}</p>}
               {entry.instagramLink && <p>Instagram: {entry.instagramLink}</p>}
-              {entry.spotifyLink && <p>Spotify: {entry.spotifyLink}</p>}
+              {hasSpotify(entry) && <p>Spotify: {entry.otherLink}</p>}
               {entry.previousBrandCollaboration && <p>Previous Brands: {entry.previousBrandCollaboration}</p>}
             </div>
           )}

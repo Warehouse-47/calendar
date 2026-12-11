@@ -1,7 +1,7 @@
-import Papa from 'papaparse';
 import generatedCollaboration from '../data/collaboration.generated.json';
 import { COLLABORATION_SECTIONS, normalizeCollaborationRows } from './collaboration-core.js';
 import { toGoogleSheetCsvUrl } from './google-sheet-url.js';
+import { parseCsvRows, describeCsvIssues } from './csv.js';
 
 const sheetInputUrl = import.meta.env.PUBLIC_COLLABORATION_SHEET_URL ?? import.meta.env.PUBLIC_GOOGLE_SHEET_CSV_URL;
 const SHEET_CSV_URL = String(sheetInputUrl ?? '').trim();
@@ -29,13 +29,14 @@ async function fetchSectionRows(sectionName) {
   }
 
   const csvText = await response.text();
-  const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
-
-  if (parsed.errors.length > 0) {
-    throw new Error(`CSV parse failed for ${sectionName}: ${parsed.errors[0].message}`);
+  // Strict parse, consistent with sync scripts: duplicate headers fail, blank
+  // trailing columns are dropped, unnamed data columns are reported.
+  const parsed = parseCsvRows(csvText, { context: `Collaboration/${sectionName}` });
+  for (const message of describeCsvIssues(parsed, { context: `Collaboration/${sectionName}` })) {
+    console.warn(message);
   }
 
-  return normalizeCollaborationRows(parsed.data, sectionName);
+  return normalizeCollaborationRows(parsed.rows, sectionName);
 }
 
 export async function getCollaborationEntries(sectionName) {

@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "w47-calendar",
+  "main": "src/worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/health"]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "w47-calendar-backup",
+      "database_id": "bf6734c3-8c5d-499a-8712-dff71bad5df0"
+    }
+  ],
+  "vars": {
+    "GITHUB_OWNER": "Warehouse-47",
+    "GITHUB_REPO": "calendar",
+    "GITHUB_BRANCH": "main",
+    "GITHUB_DEPLOY_WORKFLOW": "deploy-cloudflare.yml",
+    "EVENT_SHEET_ID": "16kLww8NzN7nKozbTrGiDabN5nz3fEBKup4OL3HHCank",
+    "COLLAB_SHEET_ID": "1TNe_WmpZD-kc-exx4g0Jbw4k9Pu8OFpwbj14B7tyR5E",
+    "PORTFOLIO_SHEET_ID": "1Z89zT2GJMLYnNZUgeeqwnfk0ApvqgU2pf6Jdn_ld8IQ",
+    "DRY_RUN": "1",
+    "READ_ONLY": "1"
+  }
+}
+
+// NOTES
+// - Static-only config: dist/ is served directly from the edge; no Worker code
+//   runs (run_worker_first: false). The admin worker (Phase 2) will be a
+//   SEPARATE Worker, not this one.
+// - not_found_handling: "404-page" serves dist/404.html for unknown paths with
+//   a 404 status; it must exist as a built page (src/pages/404.astro).
+// - observability adds request counts + error logs to the account dashboard.

@@ -135,6 +135,95 @@ function buildNormalizedFields({ date, type, scale, location, venue, remark }) {
   };
 }
 
+// --- Event date parsing + lifecycle classification --------------------------
+// Lifecycle (owner spec 2026-12-10):
+//   ACTIVE    — confirmed date within the next 3 days (or today)
+//   UPCOMING  — confirmed date in the future beyond 3 days
+//   HISTORY   — confirmed date in the past
+//   TENTATIVE — date is TBA/TBC or remark says TBD/Tentative (rest are upcoming)
+
+/** Parse the free-form Date column ("Sunday, 15 November 2026", "December 2026",
+ *  "06th June 2026", "TBA"). Returns { date: Date|null, precision: 'day'|'month'|'year'|null }. */
+export function parseEventDate(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text || /^(tba|tbd|tbc)$/i.test(text)) {
+    return { date: null, precision: null };
+  }
+
+  const cleaned = text.replace(/(\d)(st|nd|rd|th)\b/gi, '$1').replace(/,/g, ' ');
+  const monthNames = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
+
+  // "15 November 2026" / "November 15 2026" / "November 2026" / "2026"
+  const dayMonthYear = new RegExp(`(\\d{1,2})\\s+(${monthNames})[a-z]*\\s+(\\d{4})`, 'i');
+  const monthDayYear = new RegExp(`(${monthNames})[a-z]*\\s+(\\d{1,2})\\s+(\\d{4})`, 'i');
+  const monthYear = new RegExp(`(${monthNames})[a-z]*\\s+(\\d{4})`, 'i');
+  const bareYear = /^(\d{4})$/;
+
+  let m = cleaned.match(dayMonthYear);
+  if (m) {
+    return { date: new Date(Date.UTC(Number(m[3]), monthIndex(m[2]), Number(m[1]))), precision: 'day' };
+  }
+  m = cleaned.match(monthDayYear);
+  if (m) {
+    return { date: new Date(Date.UTC(Number(m[3]), monthIndex(m[1]), Number(m[2]))), precision: 'day' };
+  }
+  m = cleaned.match(monthYear);
+  if (m) {
+    // Month-only precision: the event happens SOMETIME that month — treat as
+    // UPCOMING/HISTORY by month-end vs month-start (never ACTIVE — too coarse).
+    return { date: new Date(Date.UTC(Number(m[2]), monthIndex(m[1]), 1)), precision: 'month' };
+  }
+  m = cleaned.match(bareYear);
+  if (m) {
+    return { date: new Date(Date.UTC(Number(m[1]), 0, 1)), precision: 'year' };
+  }
+  const parsed = new Date(cleaned);
+  return Number.isNaN(parsed.getTime()) ? { date: null, precision: null } : { date: parsed, precision: 'day' };
+}
+
+function monthIndex(name) {
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  return months.indexOf(name.toLowerCase().slice(0, 3));
+}
+
+/** Classify one event for the homepage sections + admin badges. */
+export function computeLifecycle(event, { now = new Date(), activeWindowDays = 3 } = {}) {
+  const remark = String(event?.remark ?? '').toUpperCase();
+  const remarkTentative = /TENTATIVE|TBD|TBC|SUBJECT TO CHANGE/.test(remark);
+  const dateStatus = String(event?._normalized?.dateStatus ?? '').toLowerCase();
+  const isTentative = dateStatus === 'not confirmed' || remarkTentative;
+
+  const { date, precision } = parseEventDate(event?.dateDisplay);
+  if (isTentative || !date) {
+    return 'TENTATIVE';
+  }
+
+  const nowMs = now.getTime();
+  if (precision === 'month' || precision === 'year') {
+    // Coarse precision can never be ACTIVE.
+    const monthEnd = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0, 23, 59, 59);
+    return monthEnd >= nowMs - 24 * 3600 * 1000 ? 'UPCOMING' : 'HISTORY';
+  }
+
+  const diffDays = (date.getTime() - nowMs) / 86400000;
+  if (diffDays < -1) {
+    return 'HISTORY';
+  }
+  if (diffDays <= activeWindowDays) {
+    return 'ACTIVE';
+  }
+  return 'UPCOMING';
+}
+
+/** Group events into the four homepage sections, ordered for display. */
+export function groupEventsByLifecycle(events, options = {}) {
+  const groups = { ACTIVE: [], UPCOMING: [], TENTATIVE: [], HISTORY: [] };
+  for (const event of events) {
+    groups[computeLifecycle(event, options)].push(event);
+  }
+  return groups;
+}
+
 function makeSlug(title, date, index) {
   const seed = `${title}-${date}`;
   const slug = slugify(seed, { lower: true, strict: true, trim: true });

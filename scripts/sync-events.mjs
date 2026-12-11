@@ -1,9 +1,24 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Papa from 'papaparse';
 import { normalizeEvents } from '../src/lib/events-core.js';
 import { toGoogleSheetCsvUrl } from '../src/lib/google-sheet-url.js';
+import { parseCsvRows } from '../src/lib/csv.js';
+
+function extractDuplicateSlugs(events) {
+  const seen = new Map();
+  const duplicates = [];
+  events.forEach((event) => {
+    const slug = String(event.slug ?? '');
+    if (slug.length === 0) return;
+    if (seen.has(slug)) {
+      if (!duplicates.includes(slug)) duplicates.push(slug);
+      return;
+    }
+    seen.set(slug, 1);
+  });
+  return duplicates;
+}
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUTPUT_PATH = resolve(PROJECT_ROOT, 'src/data/events.generated.json');
@@ -81,13 +96,23 @@ if (!response.ok) {
 }
 
 const csvText = await response.text();
-const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+// Strict parse: duplicate meaningful headers FAIL the sync (never silently
+// renamed); blank trailing columns are dropped; blank headers with data are
+// reported for editorial review.
+const parsed = parseCsvRows(csvText, { context: 'Events' });
+const events = normalizeEvents(parsed.rows);
 
-if (parsed.errors.length > 0) {
-  throw new Error(`CSV parse failed: ${parsed.errors[0].message}`);
+// Validate the FULL import before touching published data.
+const slugDuplicates = extractDuplicateSlugs(events);
+if (slugDuplicates.length > 0) {
+  // Two DIFFERENT events colliding on a slug is an editorial problem; resolve
+  // it in the sheet instead of auto-suffixing routes here.
+  console.error(
+    `Events sync failed: duplicate event slugs after normalization: ${slugDuplicates.join(', ')}. Fix the Event/Date columns in the sheet.`,
+  );
+  process.exit(1);
 }
 
-const events = normalizeEvents(parsed.data);
 const nextJson = `${JSON.stringify(events, null, 2)}\n`;
 
 let currentJson = '';
@@ -102,6 +127,10 @@ if (currentJson === nextJson) {
   process.exit(0);
 }
 
-await writeFile(OUTPUT_PATH, nextJson, 'utf-8');
+// Atomic replace: write to a temp file, then rename, so a failed sync never
+// leaves a truncated events.generated.json behind.
+const tempPath = `${OUTPUT_PATH}.tmp`;
+await writeFile(tempPath, nextJson, 'utf-8');
+await rename(tempPath, OUTPUT_PATH);
 
 console.log(`Synced ${events.length} events to src/data/events.generated.json`);
