@@ -91,7 +91,7 @@ export function adminHtml() {
   <div class="fields" id="dlgFields"></div>
   <div class="dlg-actions">
     <button type="button" class="ghost" id="dlgClose">Close</button>
-    <button type="button" id="dlgSave" hidden>Write to Sheet</button>
+    <button type="button" id="dlgSave" hidden>Save</button>
   </div>
 </dialog>
 <script>
@@ -189,8 +189,10 @@ export function adminHtml() {
 
   function openDbEditor(i) {
     const row = rows[i]; if (!row) return;
+    $('editdlg').dataset.index = i; // the shared save handler resolves rows[] from this
     $('dlgTitle').textContent = pick(row, TITLE_KEYS) || '(untitled)';
     $('dlgSub').textContent = 'EVENT · D1 MASTER · EDIT';
+    $('dlgSave').textContent = 'Save to D1';
     const wrap = $('dlgFields'); wrap.innerHTML = '';
     $('dlgSave').dataset.mode = 'db';
     $('dlgSave').dataset.slug = row.slug || '';
@@ -255,6 +257,7 @@ export function adminHtml() {
 
   function openEditor(i, editMode = false) {
     const row = rows[i]; if (!row) return;
+    $('editdlg').dataset.index = i;
     $('dlgTitle').textContent = pick(row, TITLE_KEYS) || '(untitled)';
     $('dlgSub').textContent = TITLES[current] + ' · item ' + (i+1) + (readOnly ? ' · read-only' : ' · editable');
     const wrap = $('dlgFields'); wrap.innerHTML = '';
