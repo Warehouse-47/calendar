@@ -12,10 +12,13 @@
  * (never break the page for a DB hiccup).
  */
 
-import { normalizeEvents, computeLifecycle } from '../lib/events-core.js';
+import { normalizeEvents, computeLifecycle, MONTHS } from '../lib/events-core.js';
 import { listEventRows, rowToEvent } from './d1-events.js';
 
-const MONTHS = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+// MONTHS imported from events-core (single source of truth — the filter
+// script matches `data-date`.includes(value), and the built selects use the
+// 3-letter abbreviations, NOT full names. A full-name list here hid every
+// row at default filter state.)
 
 function esc(value) {
   return String(value ?? '')
@@ -106,15 +109,18 @@ function buildEventsContainer(events) {
   return parts.join('\n');
 }
 
-/** Filter selects + type chips (they depend on the live event set). */
+/** Filter selects + type chips (they depend on the live event set). Mirrors
+ * the static build's construction exactly — leading ALL options included. */
 function buildFilterControls(events) {
   const uniqueSorted = (values) => [...new Set(values.filter((v) => String(v).trim().length > 0))].sort((a, b) => String(a).localeCompare(String(b)));
   const typeOpts = uniqueSorted(events.map((e) => String(e._normalized?.cleanType || 'Uncategorized').trim()));
   const scaleOpts = uniqueSorted(events.map((e) => String(e._normalized?.scaleTier || 'Scale TBA').trim()));
   const cityOpts = uniqueSorted(events.map((e) => String(e._normalized?.city || 'Location TBA').trim()));
 
-  const dateOptions = [...MONTHS, 'Not Confirmed']
-    .map((m) => `<option value="${esc(m)}">${esc(m.toUpperCase())}</option>`).join('');
+  const dateOptions = [`<option value="ALL">ALL_DATES</option>`]
+    .concat(MONTHS.map((m) => `<option value="${esc(m)}">${esc(m.toUpperCase())}</option>`))
+    .concat([`<option value="Not Confirmed">NOT CONFIRMED</option>`])
+    .join('');
   const scaleOptions = ['<option value="ALL">ALL_SCALES</option>'].concat(scaleOpts.map((s) => `<option value="${esc(s)}">${esc(s.toUpperCase())}</option>`)).join('');
   const cityOptions = ['<option value="ALL">ALL_CITIES</option>'].concat(cityOpts.map((c) => `<option value="${esc(c)}">${esc(c.toUpperCase())}</option>`)).join('');
   const typeButtons = [['ALL', 'ALL_TYPES']].concat(typeOpts.map((t) => [t, t.toUpperCase()]))
