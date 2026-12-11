@@ -17,7 +17,9 @@ let cachedEvents;
  */
 async function fetchD1Events() {
   const restBase = String(import.meta.env.D1_REST_BASE ?? '').trim().replace(/\/$/, '');
-  const token = String(import.meta.env.CLOUDFLARE_API_TOKEN ?? '').trim();
+  // NOTE: deliberately NOT named CLOUDFLARE_API_TOKEN — wrangler reserves that
+  // var for its own deploy auth and refuses OAuth login when it is present.
+  const token = String(import.meta.env.D1_REST_TOKEN ?? '').trim();
   if (!restBase || !token) {
     throw new Error('D1_REST_BASE / CLOUDFLARE_API_TOKEN not configured — D1 build source disabled.');
   }

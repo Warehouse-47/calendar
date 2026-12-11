@@ -54,6 +54,7 @@ jobs:
           GOOGLE_SHEET_CSV_URL: ${{ secrets.GOOGLE_SHEET_CSV_URL }}
           PUBLIC_COLLABORATION_SHEET_URL: ${{ secrets.PUBLIC_COLLABORATION_SHEET_URL }}
           PUBLIC_PORTFOLIO_SHEET_URL: ${{ secrets.PUBLIC_PORTFOLIO_SHEET_URL }}
+          D1_REST_TOKEN: ${{ secrets.D1_REST_TOKEN }}
         run: npm run build
 
       - name: Fail build on warnings

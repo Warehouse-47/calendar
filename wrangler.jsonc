@@ -6,8 +6,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./dist",
+    // Explicit binding so the worker can fetch built pages itself (live D1
+    // rendering templates + static fallbacks on the /, /events/* routes).
+    "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/admin", "/admin/*", "/api/*", "/health"]
+    "run_worker_first": ["/", "/events", "/events/*", "/admin", "/admin/*", "/api/*", "/health"]
   },
   "observability": {
     "enabled": true

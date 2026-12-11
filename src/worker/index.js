@@ -24,6 +24,7 @@ import { toGoogleSheetCsvUrl } from '../lib/google-sheet-url.js';
 import { parseCsvRows } from '../lib/csv.js';
 import { adminHtml } from './admin-html.js';
 import { mirrorSnapshots } from './d1-snapshots.js';
+import { renderHomepage, renderEventDetail } from './live-events.js';
 import {
   listEventRows,
   getEventRow,
@@ -313,11 +314,50 @@ export default {
         hasAdminToken: Boolean(env.ADMIN_TOKEN),
         hasGithub: Boolean(env.GITHUB_TOKEN),
         hasGoogleCreds: Boolean(env.GOOGLE_SERVICE_ACCOUNT_JSON),
+        hasLiveRender: true,
       });
     }
 
+    // --- LIVE D1 rendering for the events-driven pages (owner model:
+    // admin edit → next refresh shows it, no republish needed). Any failure
+    // falls back to the built static assets via ASSETS.fetch(request).
+    if (request.method === 'GET' && env.DB && (path === '/' || path === '/events' || path === '/events/' || path.startsWith('/events/'))) {
+      const fallbackToStatic = async () => {
+        try {
+          return await env.ASSETS.fetch(request);
+        } catch {
+          return json({ ok: false, error: 'Not found' }, 404);
+        }
+      };
+      try {
+        const eventSlug = path === '/events/' || path === '/events'
+          ? ''
+          : decodeURIComponent(path.replace(/^\/events\//, '').replace(/\/$/, ''));
+        if (eventSlug) {
+          // Try the matching static page first (full template); fall back to
+          // the 404 template for genuinely new events.
+          let staticResponse = await env.ASSETS.fetch(new Request(new URL(`/events/${eventSlug}/`, url.origin)));
+          let exists = staticResponse.status === 200;
+          if (!exists) {
+            staticResponse = await env.ASSETS.fetch(new Request(new URL('/404.html', url.origin)));
+          }
+          return await renderEventDetail(env, eventSlug, staticResponse, exists);
+        }
+        const homepage = await env.ASSETS.fetch(new Request(new URL('/index.html', url.origin)));
+        return await renderHomepage(env, homepage);
+      } catch (error) {
+        console.error('[live-render] homepage/detail render failed:', error instanceof Error ? `${error.message}\n${error.stack}` : error, '| ASSETS present:', Boolean(env.ASSETS));
+        return await fallbackToStatic();
+      }
+    }
+
     if (!path.startsWith('/api/')) {
-      return json({ ok: false, error: 'Not found' }, 404);
+      try {
+        return await env.ASSETS.fetch(request);
+      } catch (error) {
+        console.error('[live-render] static fallback failed:', error instanceof Error ? error.message : error);
+        return json({ ok: false, error: 'Not found' }, 404);
+      }
     }
 
     const auth = checkAuth(request, env);
