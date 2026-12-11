@@ -135,6 +135,14 @@ function buildNormalizedFields({ date, type, scale, location, venue, remark }) {
   };
 }
 
+/**
+ * Derive `_normalized` outside this module (D1 read model). Same logic the
+ * sheet path applies, so DB rows and sheet rows normalize identically.
+ */
+export function deriveNormalizedFields({ date, type, scale, location, venue, remark }) {
+  return buildNormalizedFields({ date, type, scale, location, venue, remark });
+}
+
 // --- Event date parsing + lifecycle classification --------------------------
 // Lifecycle (owner spec 2026-12-10):
 //   ACTIVE    — confirmed date within the next 3 days (or today)

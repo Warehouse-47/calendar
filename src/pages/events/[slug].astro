@@ -35,7 +35,15 @@ if (!eventData) {
 const eventPath = `/events/${eventData.slug}`;
 const interestWebhookUrl = String(import.meta.env.PUBLIC_INTEREST_APPS_SCRIPT_URL ?? '').trim();
 const eventFlyerUrlRaw = String(eventData.eventFlyer ?? '').trim();
-const eventFlyerUrl = eventFlyerUrlRaw && !/^n\/?a$/i.test(eventFlyerUrlRaw) ? eventFlyerUrlRaw : '';
+// `r2:<key>` = admin uploaded to R2 → rewrite to the public media base set at
+// build time (r2.dev now, custom domain after DNS cutover). `N/A` cells hide.
+let eventFlyerUrl = eventFlyerUrlRaw && !/^n\/?a$/i.test(eventFlyerUrlRaw) ? eventFlyerUrlRaw : '';
+const mediaBase = String(import.meta.env.PUBLIC_R2_MEDIA_BASE ?? '').trim().replace(/\/$/, '');
+if (/^r2:/.test(eventFlyerUrl) && mediaBase) {
+  eventFlyerUrl = `${mediaBase}/${eventFlyerUrl.slice(3).replace(/^\//, '')}`;
+} else if (/^r2:/.test(eventFlyerUrl)) {
+  eventFlyerUrl = ''; // public media base not configured yet
+}
 const eventStructuredData = [
   await buildEventStructuredData({
     path: eventPath,

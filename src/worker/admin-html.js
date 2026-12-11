@@ -52,9 +52,17 @@ export function adminHtml() {
   .field textarea { min-height:74px; resize:vertical; }
   .field input[readonly], .field textarea[readonly] { color:#9a9a9a; }
   .dlg-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+  .danger { background:#8b1c1c !important; color:#fff !important; }
   details.warncard { margin:8px 0 12px; }
   details.warncard summary { cursor:pointer; color:var(--dim); font-size:11px; }
   details.warncard pre { background:#050505; border:1px solid var(--line); padding:10px; overflow:auto; max-height:220px; font-size:11px; }
+  .card .thumb { width:100%; height:110px; object-fit:cover; border:1px solid var(--line); background:#0a0a0a; }
+  .card .thumb-placeholder { width:100%; height:110px; display:flex; align-items:center; justify-content:center; color:#3a3a3a; font-size:11px; letter-spacing:.1em; border:1px dashed var(--line); }
+  #dropzone { margin:10px 0 0; border:1px dashed #444; padding:14px; text-align:center; color:var(--dim); font-size:11px; cursor:pointer; }
+  #dropzone.dragover { border-color:var(--ink); color:var(--ink); }
+  #dropzone input { display:none; }
+  #mediaStatus { font-size:11px; margin-top:6px; min-height:15px; }
+  #dropzone { margin:10px 0 0; }
   .banner { border:1px solid #d29922; color:#d29922; font-size:11px; padding:8px 12px; margin-bottom:12px; letter-spacing:.05em; }
 </style>
 </head>
@@ -65,9 +73,10 @@ export function adminHtml() {
 </header>
 <nav id="tabs"></nav>
 <main>
-  <div class="banner" id="modeBanner" hidden>READ-ONLY PREVIEW — sheet credentials (GOOGLE_SERVICE_ACCOUNT_JSON) are not configured yet, so editing/sequencing is disabled. Everything else works.</div>
+  <div class="banner" id="modeBanner" hidden>Sheet-preview sections are read-only (sheet credentials not configured). The Events tab is fully editable — it writes to D1, the site's master store.</div>
   <div class="bar">
     <button id="load">Load Latest</button>
+    <button id="addEvent" class="ghost" hidden>+ New Event</button>
     <button id="validate" class="ghost">Validate</button>
     <button id="publish" class="ghost">Publish → Site</button>
     <span class="muted" id="count"></span>
@@ -89,6 +98,16 @@ export function adminHtml() {
   const SECTIONS = ['event','brand','artist','playbook','influencer','category','activation'];
   const TITLES = { event:'Events', brand:'Brand Collabs', artist:'Artists', playbook:'Playbooks', influencer:'Influencers', category:'Portfolio Categories', activation:'Portfolio Activations' };
   const FIELD_LABELS = { slug:'Slug', rowId:'Row ID', title:'Title', summary:'Summary', category:'Category', status:'Status', location:'Location', dateDisplay:'Date', venue:'Venue', footfall:'Footfall', format:'Format', partnershipCategories:'Partnership Categories', about:'About', remark:'Remark', eventFlyer:'Flyer', instagramFollower:'IG Followers', instagramLink:'Instagram', otherLink:'Other Link', deckLink:'Deck', brandLink:'Link', previousBrandCollaboration:'Previous Brands', executionCount:'Executions', PresentationURL:'Presentation', ImageURL:'Image', Result:'Result', Engagement:'Engagement', Audience:'Audience', Cost:'Cost', Type:'Type', Date:'Date', Title:'Title', Category:'Category', Context:'Context', Status:'Status' };
+  // D1 events editor fields (normalized event shape from /api/db/events).
+  const EVENT_FIELDS = [
+    ['title','Title'], ['dateDisplay','Date (e.g. December 2026 / 15 November 2026 / TBA)'], ['type','Type (filter chip)'],
+    ['category','Category (display)'], ['locationDisplay','Location'], ['venue','Venue'], ['footfall','Footfall'],
+    ['format','Format'], ['partnershipCategories','Partnership Categories'], ['about','About'], ['remark','Remark'],
+  ];
+  const DB_KEY = {
+    title:'title', type:'type', category:'category', dateDisplay:'date_display', locationDisplay:'location', venue:'venue',
+    footfall:'footfall', format:'format', partnershipCategories:'partnership_categories', about:'about', remark:'remark',
+  };
   const TITLE_KEYS = ['title','Title','Event','event','Artist','artist','Brand Name','Influencer Name'];
   const SUB_KEYS = ['category','Category','Type','status','Status','dateDisplay'];
   const SNIPPET_KEYS = ['summary','about','About','Context','previousBrandCollaboration','Result'];
@@ -115,16 +134,29 @@ export function adminHtml() {
     return data;
   }
 
+  const isDbSection = () => current === 'event';
+
   function renderCards() {
     const grid = $('grid'); grid.innerHTML = '';
-    $('count').textContent = rows.length ? rows.length + ' items · drag ≡ to reorder' : '';
+    $('addEvent').hidden = !isDbSection();
+    $('count').textContent = rows.length ? rows.length + ' items' + (isDbSection() ? ' · from D1 (live master)' : ' · drag ≡ to reorder') : '';
     if (!rows.length) { grid.innerHTML = '<div class="muted">No rows. Load Latest first.</div>'; return; }
     rows.forEach((row, i) => {
-      const card = document.createElement('article'); card.className = 'card'; card.draggable = !readOnly; card.dataset.index = i;
+      const card = document.createElement('article'); card.className = 'card'; card.draggable = !readOnly && !isDbSection(); card.dataset.index = i;
       const title = pick(row, TITLE_KEYS) || '(untitled)';
       const sub = [pick(row, SUB_KEYS), row._normalized && row._normalized.dateStatus].filter(Boolean).join(' · ');
       const snippet = pick(row, SNIPPET_KEYS);
-      card.innerHTML = '<span class="handle" title="Drag to reorder">≡</span>';
+      if (isDbSection()) {
+        const flyer = row.eventFlyer || '';
+        if (/^https?:/.test(flyer)) {
+          const img = document.createElement('img'); img.className = 'thumb'; img.loading = 'lazy'; img.src = flyer; img.onerror = () => img.remove();
+          card.appendChild(img);
+        } else {
+          const ph = document.createElement('div'); ph.className = 'thumb-placeholder'; ph.textContent = 'NO IMAGE'; card.appendChild(ph);
+        }
+      } else {
+        card.innerHTML = '<span class="handle" title="Drag to reorder">≡</span>';
+      }
       const h3 = document.createElement('h3'); h3.textContent = title; card.appendChild(h3);
       if (sub) { const m = document.createElement('div'); m.className = 'meta'; m.textContent = sub; card.appendChild(m); }
       if (snippet) { const s = document.createElement('div'); s.className = 'snippet'; s.textContent = snippet; card.appendChild(s); }
@@ -132,15 +164,93 @@ export function adminHtml() {
       const open = document.createElement('button'); open.textContent = 'Open';
       open.onclick = () => openEditor(i);
       actions.appendChild(open);
-      if (!readOnly) {
+      if (isDbSection()) {
+        const edit = document.createElement('button'); edit.className = 'ghost'; edit.textContent = 'Edit';
+        edit.onclick = () => openDbEditor(i);
+        actions.appendChild(edit);
+        const del = document.createElement('button'); del.className = 'ghost danger'; del.textContent = 'Hide';
+        del.onclick = () => deleteDbEvent(i);
+        actions.appendChild(del);
+      } else if (!readOnly) {
         const edit = document.createElement('button'); edit.className = 'ghost'; edit.textContent = 'Edit';
         edit.onclick = () => openEditor(i, true);
         actions.appendChild(edit);
       }
       card.appendChild(actions);
-      wireDrag(card);
+      if (!isDbSection()) wireDrag(card);
       grid.appendChild(card);
     });
+    if (isDbSection()) {
+      const hint = document.createElement('div'); hint.className = 'muted'; hint.style.gridColumn = '1/-1';
+      hint.textContent = 'Events live in D1 (the site master). Edits land on the website after Publish → Site.';
+      grid.appendChild(hint);
+    }
+  }
+
+  function openDbEditor(i) {
+    const row = rows[i]; if (!row) return;
+    $('dlgTitle').textContent = pick(row, TITLE_KEYS) || '(untitled)';
+    $('dlgSub').textContent = 'EVENT · D1 MASTER · EDIT';
+    const wrap = $('dlgFields'); wrap.innerHTML = '';
+    $('dlgSave').dataset.mode = 'db';
+    $('dlgSave').dataset.slug = row.slug || '';
+    $('dlgSave').hidden = false;
+    EVENT_FIELDS.forEach(([key, label]) => {
+      const v = row[key] ?? '';
+      const field = document.createElement('div');
+      const long = key === 'about' || key === 'partnershipCategories' || (typeof v === 'string' && v.length > 90);
+      field.className = 'field' + (long ? ' wide' : '');
+      const lab = document.createElement('label'); lab.textContent = label; field.appendChild(lab);
+      const input = long ? document.createElement('textarea') : document.createElement('input');
+      input.value = v;
+      input.dataset.dbfield = key;
+      field.appendChild(input);
+      wrap.appendChild(field);
+    });
+    const mediaField = document.createElement('div'); mediaField.className = 'field wide';
+    const mediaLabel = document.createElement('label'); mediaLabel.textContent = 'EVENT IMAGE (R2 UPLOAD — REPLACES EXTERNAL FLYER URL)'; mediaField.appendChild(mediaLabel);
+    const current0 = document.createElement('div'); current0.className = 'muted';
+    current0.textContent = row.eventFlyer ? 'Current: ' + (row.eventFlyer.length > 90 ? row.eventFlyer.slice(0, 90) + '…' : row.eventFlyer) : 'No image set.';
+    mediaField.appendChild(current0);
+    const dz = document.createElement('div'); dz.id = 'dropzone'; dz.textContent = 'Click or drop an image (jpg/png/webp, ≤ 25 MB)';
+    const fileInput = document.createElement('input'); fileInput.type = 'file'; fileInput.accept = 'image/*';
+    dz.appendChild(fileInput);
+    const mediaStatus = document.createElement('div'); mediaStatus.id = 'mediaStatus';
+    dz.onclick = () => fileInput.click();
+    fileInput.onchange = () => uploadEventImage(fileInput.files[0], row.slug, mediaStatus);
+    wireDrop(dz, (file) => uploadEventImage(file, row.slug, mediaStatus));
+    mediaField.appendChild(dz); mediaField.appendChild(mediaStatus);
+    wrap.appendChild(mediaField);
+    $('editdlg').showModal();
+  }
+
+  function wireDrop(el, onFile) {
+    ['dragover','dragenter'].forEach((t) => el.addEventListener(t, (e) => { e.preventDefault(); el.classList.add('dragover'); }));
+    ['dragleave','drop'].forEach((t) => el.addEventListener(t, (e) => { e.preventDefault(); el.classList.remove('dragover'); }));
+    el.addEventListener('drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) onFile(f); });
+  }
+
+  async function uploadEventImage(file, slug, statusEl) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { statusEl.innerHTML = '<span class="err">Only images are accepted here.</span>'; return; }
+    if (file.size > 25 * 1024 * 1024) { statusEl.innerHTML = '<span class="err">Too large (25 MB cap).</span>'; return; }
+    statusEl.textContent = 'Uploading ' + file.name + '…';
+    try {
+      const resp = await fetch('/api/media?slug=' + encodeURIComponent(slug) + '&filename=' + encodeURIComponent(file.name) + '&kind=events', { method:'POST', headers: { authorization:'Bearer ' + token(), 'content-type': file.type }, body: file });
+      const data = await resp.json().catch(() => ({ ok:false, error:'Bad response (HTTP ' + resp.status + ')' }));
+      if (!data.ok) { statusEl.innerHTML = '<span class="err">✗ ' + (data.error || 'Upload failed') + '</span>'; return; }
+      statusEl.innerHTML = '<span class="ok">✓ Stored in R2 and linked to this event (key: ' + data.key + '). Publish → Site to show it.</span>';
+    } catch (e) {
+      statusEl.innerHTML = '<span class="err">✗ ' + e.message + '</span>';
+    }
+  }
+
+  async function deleteDbEvent(i) {
+    const row = rows[i]; if (!row || !row.slug) return;
+    if (!confirm('Hide "' + (row.title || row.slug) + '" from the site? It stays in D1 and can be restored — Publish applies the change.')) return;
+    const res = await call('/api/db/events/' + encodeURIComponent(row.slug), { method:'DELETE' });
+    if (res.ok) { status('✓ Hidden. Publish → Site to apply.', 'ok'); loadLatest(); }
+    else status('✗ ' + (res.error || 'Delete failed'), 'err');
   }
 
   function openEditor(i, editMode = false) {
@@ -167,6 +277,20 @@ export function adminHtml() {
   $('dlgClose').onclick = () => $('editdlg').close();
   $('dlgSave').onclick = async () => {
     const row = rows[$('editdlg').dataset.index]; if (!row) return;
+    if ($('dlgSave').dataset.mode === 'db') {
+      const updates = {};
+      document.querySelectorAll('#dlgFields [data-dbfield]').forEach((el) => {
+        const key = el.dataset.dbfield;
+        if (el.value !== String(row[key] ?? '')) updates[DB_KEY[key] || key] = el.value;
+      });
+      if (!Object.keys(updates).length) { $('editdlg').close(); return; }
+      $('dlgSave').disabled = true; status('Saving to D1…');
+      const res = await call('/api/db/events/' + encodeURIComponent($('dlgSave').dataset.slug), { method:'PATCH', body: JSON.stringify(updates) });
+      $('dlgSave').disabled = false;
+      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1. Publish → Site to push it live.', 'ok'); loadLatest(); }
+      else status('✗ ' + (res.error || 'Save failed'), 'err');
+      return;
+    }
     const updates = {};
     document.querySelectorAll('#dlgFields [data-field]').forEach((el) => {
       if (el.value !== String(row[el.dataset.field] ?? '')) updates[el.dataset.field] = el.value;
@@ -182,6 +306,15 @@ export function adminHtml() {
     $('dlgSave').disabled = false;
     if (firstError) status('✗ ' + firstError, 'err');
     else { $('editdlg').close(); status('✓ Written to sheet — Load Latest to refresh.', 'ok'); loadLatest(); }
+  };
+
+  $('addEvent').onclick = async () => {
+    const title = prompt('New event title:');
+    if (!title || !title.trim()) return;
+    status('Creating event in D1…');
+    const res = await call('/api/db/events', { method:'POST', body: JSON.stringify({ title: title.trim() }) });
+    if (res.ok) { status('✓ Created "' + title.trim() + '" (slug: ' + res.slug + '). Publish → Site when ready.', 'ok'); loadLatest(); }
+    else status('✗ ' + (res.error || 'Create failed'), 'err');
   };
 
   function wireDrag(card) {
@@ -201,8 +334,16 @@ export function adminHtml() {
   }
 
   async function loadLatest() {
-    $('load').disabled = true; status('Loading ' + TITLES[current] + ' from the live sheet…');
-    const res = await call('/api/preview?section=' + current);
+    $('load').disabled = true; status('Loading ' + TITLES[current] + (isDbSection() ? ' from D1…' : ' from the live sheet…'));
+    let res;
+    if (isDbSection()) {
+      res = await call('/api/db/events');
+      if (res.ok) { rows = res.events; $('load').disabled = false; renderCards(); status('✓ ' + res.count + ' events — D1 master', 'ok'); return; }
+      status('D1 load failed (' + (res.error || 'unknown') + ') — falling back to sheet preview.');
+      res = await call('/api/preview?section=event');
+    } else {
+      res = await call('/api/preview?section=' + current);
+    }
     $('load').disabled = false;
     if (!res.ok) { status('✗ ' + (res.error || 'Load failed'), 'err'); return; }
     rows = res.rows;
@@ -238,9 +379,12 @@ export function adminHtml() {
     try {
       const res = await fetch('/api/preview?section=event', { headers: { authorization: 'Bearer ' + token() } });
       if (res.status === 401) { status('Paste your ADMIN_TOKEN, then Load Latest.', 'warn'); return; }
+      // D1 events are fully editable regardless of sheet credentials; the
+      // banner only describes the sheet-preview sections now.
+      const dbProbe = await fetch('/api/db/events', { headers: { authorization:'Bearer ' + token() } });
       const editGate = await fetch('/api/edit', { method:'POST', headers: { authorization:'Bearer ' + token(), 'content-type':'application/json' }, body: JSON.stringify({ section:'event', slug:'__probe__', columnHeader:'About', value:'' }) });
       readOnly = editGate.status === 409;
-      $('modeBanner').hidden = !readOnly;
+      $('modeBanner').hidden = dbProbe.ok ? readOnly : false;
     } catch {}
     await loadLatest();
   })();

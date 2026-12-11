@@ -19,6 +19,12 @@
       "database_id": "bf6734c3-8c5d-499a-8712-dff71bad5df0"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "w47-calendar-media"
+    }
+  ],
   "vars": {
     "GITHUB_OWNER": "Warehouse-47",
     "GITHUB_REPO": "calendar",
@@ -28,7 +34,11 @@
     "COLLAB_SHEET_ID": "1TNe_WmpZD-kc-exx4g0Jbw4k9Pu8OFpwbj14B7tyR5E",
     "PORTFOLIO_SHEET_ID": "1Z89zT2GJMLYnNZUgeeqwnfk0ApvqgU2pf6Jdn_ld8IQ",
     "DRY_RUN": "1",
-    "READ_ONLY": "1"
+    "READ_ONLY": "1",
+    // Public base of the media bucket for r2:<key> flyer URLs (admin upload
+    // responses + /api/db/events payloads). Keep in sync with the bucket's
+    // dev-url (npx wrangler r2 bucket dev-url get w47-calendar-media).
+    "R2_PUBLIC_BASE": "https://pub-484795106cf4461f8d4bdfe4cef4cd71.r2.dev"
   }
 }
 

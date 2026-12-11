@@ -24,6 +24,16 @@ import { toGoogleSheetCsvUrl } from '../lib/google-sheet-url.js';
 import { parseCsvRows } from '../lib/csv.js';
 import { adminHtml } from './admin-html.js';
 import { mirrorSnapshots } from './d1-snapshots.js';
+import {
+  listEventRows,
+  getEventRow,
+  createEvent,
+  updateEvent,
+  setEventDeleted,
+  reorderEvents,
+  rowToEvent,
+} from './d1-events.js';
+import { putMedia, deleteMedia, listMedia, mediaPublicUrl } from './r2-media.js';
 
 const SHEET_TABS = {
   event: { sheetVar: 'EVENT_SHEET_ID', tab: null },
@@ -323,6 +333,99 @@ export default {
       }
     }
 
+    // --- D1 events master (owner model 2026-12-11): the admin's editable store ---
+
+    if (request.method === 'GET' && path === '/api/db/events') {
+      const includeDeleted = url.searchParams.get('deleted') === '1';
+      const listing = await listEventRows(env, { includeDeleted });
+      if (!listing.ok) return json({ ok: false, error: listing.error }, 502);
+      const events = normalizeEvents(listing.rows.map(rowToEvent).filter((row) => row['title']));
+      return json({ ok: true, count: events.length, events });
+    }
+
+    if (request.method === 'POST' && path === '/api/db/events') {
+      try {
+        const body = await request.json();
+        const result = await createEvent(env, body ?? {});
+        return json(result, result.ok ? 201 : (result.status ?? 500));
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400);
+      }
+    }
+
+    if (request.method === 'PATCH' && /^\/api\/db\/events\/.+/.test(path)) {
+      const slug = decodeURIComponent(path.replace('/api/db/events/', ''));
+      try {
+        const body = await request.json();
+        const result = await updateEvent(env, slug, body ?? {});
+        return json(result, result.ok ? 200 : (result.status ?? 500));
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400);
+      }
+    }
+
+    if (request.method === 'DELETE' && /^\/api\/db\/events\/.+/.test(path)) {
+      const slug = decodeURIComponent(path.replace('/api/db/events/', ''));
+      const restore = url.searchParams.get('restore') === '1';
+      const result = await setEventDeleted(env, slug, !restore);
+      return json(result, result.ok ? 200 : (result.status ?? 500));
+    }
+
+    if (request.method === 'POST' && path === '/api/db/events-reorder') {
+      try {
+        const body = await request.json();
+        const result = await reorderEvents(env, body?.slugs);
+        return json(result, result.ok ? 200 : (result.status ?? 500));
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400);
+      }
+    }
+
+    // --- R2 media uploads ---
+
+    if (request.method === 'POST' && path === '/api/media') {
+      try {
+        const url2 = new URL(request.url);
+        const slug = url2.searchParams.get('slug') ?? '';
+        if (!slug) return json({ ok: false, error: 'slug query param is required.' }, 400);
+        // Keep the raw content-type before the synthetic read below.
+        const mime = request.headers.get('content-type') ?? 'application/octet-stream';
+        const filename = url2.searchParams.get('filename') ?? `${slug}-${Date.now()}`;
+        const formHint = url2.searchParams.get('kind') ?? 'events';
+        const body = await request.arrayBuffer();
+        if (!body || body.byteLength === 0) return json({ ok: false, error: 'Empty upload.' }, 400);
+        // 25 MB cap — video decks should be hosted separately for now.
+        if (body.byteLength > 25 * 1024 * 1024) {
+          return json({ ok: false, error: 'File too large (25 MB cap for event media).' }, 413);
+        }
+        // Reject non-media uploads at the door.
+        if (!/^image\//.test(mime)) {
+          return json({ ok: false, error: `Only image/* uploads are accepted here (got ${mime}).` }, 415);
+        }
+        const result = await putMedia(env, body, { folder: formHint, filename, mime, label: slug });
+        if (!result.ok) return json(result, 502);
+        // Auto-link onto the event (flyer_media_key) unless ?nolink=1.
+        if (url2.searchParams.get('nolink') !== '1') {
+          await updateEvent(env, slug, { flyer_media_key: result.key, media_url: '' });
+        }
+        return json({ ok: true, key: result.key, url: result.url, size: result.size }, 201);
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 500);
+      }
+    }
+
+    if (request.method === 'GET' && path === '/api/media') {
+      const listing = await listMedia(env, { limit: 200 });
+      if (!listing.ok) return json(listing, 502);
+      return json(listing);
+    }
+
+    if (request.method === 'DELETE' && /^\/api\/media\/.+/.test(path)) {
+      const key = decodeURIComponent(path.replace('/api/media/', ''));
+      const result = await deleteMedia(env, key);
+      return json(result, result.ok ? 200 : 502);
+    }
+
     if (request.method === 'GET' && path === '/api/validate') {
       const section = url.searchParams.get('section') ?? 'event';
       try {
@@ -378,8 +481,16 @@ export default {
         const fileMap = new Map();
 
         if (wants.includes('events')) {
-          const { rows } = await buildSectionRows(env, 'event');
-          fileMap.set('src/data/events.generated.json', `${JSON.stringify(rows, null, 2)}\n`);
+          // D1 IS THE MASTER for events now: build the generated JSON from the
+          // DB (with the exact same normalize pipeline the sheet path used).
+          const listing = await listEventRows(env);
+          if (listing.ok && listing.rows.length > 0) {
+            const events = normalizeEvents(listing.rows.map(rowToEvent).filter((row) => row['title']));
+            fileMap.set('src/data/events.generated.json', `${JSON.stringify(events, null, 2)}\n`);
+          } else {
+            const { rows } = await buildSectionRows(env, 'event');
+            fileMap.set('src/data/events.generated.json', `${JSON.stringify(rows, null, 2)}\n`);
+          }
         }
         if (wants.includes('collaboration')) {
           const output = {};
