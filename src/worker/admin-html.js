@@ -232,7 +232,7 @@ export function adminHtml() {
 
   async function uploadEventImage(file, slug, statusEl) {
     if (!file) return;
-    if (!/^image\//.test(file.type)) { statusEl.innerHTML = '<span class="err">Only images are accepted here.</span>'; return; }
+    if (!/^image\\\//.test(file.type)) { statusEl.innerHTML = '<span class="err">Only images are accepted here.</span>'; return; }
     if (file.size > 25 * 1024 * 1024) { statusEl.innerHTML = '<span class="err">Too large (25 MB cap).</span>'; return; }
     statusEl.textContent = 'Uploading ' + file.name + '…';
     try {
