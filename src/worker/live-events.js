@@ -85,6 +85,16 @@ const SECTION_ORDER = [
   { key: 'HISTORY', label: 'History' },
 ];
 
+// Public/_headers only applies to the static assets layer — NOT to responses
+// the worker builds itself. Live-rendered pages must re-state the same policy.
+const SECURITY_HEADERS = {
+  'x-frame-options': 'DENY',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  'cross-origin-opener-policy': 'same-origin',
+};
+
 /** The <div id="events-container">…</div> HTML for live events. */
 function buildEventsContainer(events) {
   const sections = { ACTIVE: [], UPCOMING: [], TENTATIVE: [], HISTORY: [] };
@@ -202,6 +212,7 @@ export async function renderHomepage(env, staticResponse) {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'public, max-age=0, s-maxage=15',
+      ...SECURITY_HEADERS,
       'x-live-d1': '1',
     },
   });
@@ -330,6 +341,7 @@ function buildDetailHeaders() {
   return {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'public, max-age=0, s-maxage=15',
+    ...SECURITY_HEADERS,
     'x-live-d1': '1',
   };
 }
