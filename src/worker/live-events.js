@@ -230,7 +230,116 @@ function flyerLink(event, r2Base) {
   return raw;
 }
 
-function buildDetailEventFragment(event, r2Base) {
+/**
+ * Real live-event field values keyed by the data-live markers in the built
+ * [slug].astro template. Values are HTML-escaped when spliced in; the interest
+ * button's dataset attributes stay untouched (they carry the same title/date).
+ */
+function buildLiveFieldMap(event, r2Base) {
+  const n = event._normalized ?? {};
+  const flyerUrl = flyerLink(event, r2Base);
+  return {
+    badge: '[ EVENT_PROTOCOL ]',
+    date: event.dateDisplay,
+    location: event.locationDisplay,
+    title: event.title,
+    category: event.category,
+    status: event.status === 'open' ? 'ACCESS OPEN' : 'CLOSED / SOLD OUT',
+    venue: String(n.venue || '') || 'TBA',
+    footfall: event.footfall || 'TBA',
+    format: event.format || 'TBA',
+    partnerships: event.partnershipCategories || 'TBA',
+    about: event.about || 'No event brief shared yet.',
+    remark: event.remark || '',
+    flyer: flyerUrl,
+  };
+}
+
+/**
+ * Splice live D1 values into the built page by replacing the CONTENT of each
+ * [data-live=…] marker. Never appends, never duplicates: fields the template
+ * doesn't have markers for keep their build-time values (stale but correct
+ * structure); fields the DB doesn't know are left as-is.
+ */
+export function applyLiveFields(html, event, r2Base) {
+  const fields = buildLiveFieldMap(event, r2Base);
+  let out = html;
+
+  // Simple text fields: replace inner content of [data-live=key].
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === 'flyer') continue;
+    if (!value) continue;
+    const pattern = new RegExp(`(data-live="${key}"[^>]*>)[\\s\\S]*?(</span>)`);
+    out = out.replace(pattern, (_m, open) => `${open}${esc(value)}</span>`);
+  }
+
+  // Title: prefer live-title span (marker inside the h1), keep transition name.
+  out = out.replace(/(<span id="live-title">)[\s\S]*?(<\/span>)/, (_m, open) => `${open}${esc(event.title)}</span>`);
+
+  // Flyer link: swap href (or leave absent when the built page never had one —
+  // adding/removing the whole button needs a container marker, not worth the
+  // template cost; a stale-but-present deck link beats a missing page).
+  if (fields.flyer) {
+    out = out.replace(/(<a [^>]*data-live="flyer"[^>]*href=")[^"]*(")/, (_m, open, close) => `${open}${esc(fields.flyer)}${close}`);
+  }
+
+  return out;
+}
+
+/**
+ * Full ad-hoc page for events created AFTER the last build. The built 404
+ * page only carries the global Layout stylesheet — page-scoped CSS (_slug_
+ * bundle: interest dialog, field grids) and the modal wiring script live on
+ * built EVENT pages, so harvest the complete shell from one of those instead.
+ * Cached per isolate: the built pages change only on deploy.
+ */
+let adHocShellCache = null; // { cssLinks, dialogHtml, scriptTags, origin }
+
+async function getAdHocShell(env, origin) {
+  if (adHocShellCache) return adHocShellCache;
+  const shell = { cssLinks: '', dialogHtml: '', scriptTags: '' };
+
+  // 1. Any built event page supplies dialog + scripts + every stylesheet.
+  //    The asset manifest has no listing API — walk the D1 event list and try
+  //    a few slugs until one resolves to a real built page.
+  try {
+    const listing = await listEventRows(env);
+    const slugs = (listing.ok ? listing.rows : []).map((r) => r.slug).slice(0, 6);
+    for (const slug of slugs) {
+      let response;
+      try {
+        response = await env.ASSETS.fetch(new Request(new URL(`/events/${encodeURIComponent(slug)}/`, origin)));
+      } catch {
+        continue;
+      }
+      if (response.status !== 200) continue;
+      const html = await response.text();
+      const cssLinks = [...html.matchAll(/<link rel="stylesheet" href="[^"]*">/g)].map((m) => m[0]).join('\n');
+      const dialogMatch = html.match(/<dialog class="interest-dialog"[\s\S]*?<\/dialog>/);
+      const scripts = [...html.matchAll(/<script[^>]*\bsrc="[^"]*"[^>]*><\/script>/g)].map((m) => m[0]).join('\n');
+      if (cssLinks) shell.cssLinks = cssLinks;
+      if (dialogMatch) shell.dialogHtml = dialogMatch[0];
+      if (scripts) shell.scriptTags = scripts;
+      if (shell.cssLinks && shell.dialogHtml && shell.scriptTags) break;
+    }
+  } catch {
+    // fall through to the 404-based shell below
+  }
+
+  // 2. Fallback: 404 template gives at least the global stylesheet.
+  if (!shell.cssLinks) {
+    try {
+      const notFoundHtml = await (await env.ASSETS.fetch(new Request(new URL('/404.html', origin)))).text();
+      const match = notFoundHtml.match(/<link rel="stylesheet" href="[^"]*">/);
+      if (match) shell.cssLinks = match[0];
+    } catch {}
+  }
+
+  adHocShellCache = shell;
+  return shell;
+}
+
+export function buildAdHocDetailHtml(event, shell, r2Base) {
   const n = event._normalized ?? {};
   const flyerUrl = flyerLink(event, r2Base);
   const rows = [
@@ -244,97 +353,97 @@ function buildDetailEventFragment(event, r2Base) {
     ['Format', event.format],
     ['Remark', event.remark],
   ];
-  return `<div class="p-4 sm:px-6 md:px-8 border-b brutalist-border bg-white/5 mono text-xs uppercase" data-live-d1-detail="1">
-        ${rows.filter(([, v]) => v && String(v).trim() && String(v).trim().toUpperCase() !== 'TBA').map(([label, value]) => `<p><span class="opacity-50">[ ${esc(label)} ]</span> ${esc(value)}</p>`).join('\n')}
-        ${event.partnershipCategories ? `<p class="opacity-50">[ RELEVANT BRAND PARTNERSHIP CATEGORIES ]</p><p class="normal-case">${esc(event.partnershipCategories)}</p>` : ''}
-        ${event.about ? `<p class="opacity-50 mt-4">[ ABOUT ]</p><p class="normal-case">${esc(event.about)}</p>` : ''}
-        ${flyerUrl ? `<p class="mt-4"><a href="${esc(flyerUrl)}" target="_blank" rel="noreferrer" class="inline-block border border-white px-3 py-2 uppercase hover:bg-white hover:text-black">Open Presentation Deck</a></p>` : ''}
-        <p class="mt-4 opacity-40">[ LIVE FROM D1 ]</p>
-    </div>`;
-}
-
-/**
- * Render an event detail page: static template provides the full layout;
- * live D1 replaces the data fragments.
- * @param {Response} staticResponse the built event page (same slug), or the 404 page
- */
-export async function renderEventDetail(env, slug, staticResponse, staticPageExists) {
-  if (!staticPageExists) {
-    // New event not in the last build: render a complete ad-hoc page.
-    try {
-      const events = await fetchEventsOrThrow(env);
-      const event = events.find((e) => e.slug === slug);
-      if (!event) return staticResponse;
-      const r2Base = String(env.R2_PUBLIC_BASE ?? '').trim().replace(/\/$/, '');
-      const n = event._normalized ?? {};
-      // Pull the current stylesheet link out of the built 404 template so the
-      // hash follows every rebuild instead of being hardcoded.
-      let cssLink = '';
-      try {
-        const notFoundHtml = await (await env.ASSETS.fetch(new Request(new URL('/404.html', new URL(staticResponse.url).origin)))).text();
-        const cssMatch = notFoundHtml.match(/<link rel="stylesheet" href="[^"]*">/);
-        if (cssMatch) cssLink = cssMatch[0];
-      } catch {}
-      const jsonLd = JSON.stringify({
-        '@context': 'https://schema.org', '@type': 'Event', name: event.title,
-        description: String(event.about || `Event ${event.title}`),
-        url: `https://calendar.warehouse47.com/events/${event.slug}`,
-      });
-      const html = `<!doctype html>
+  const dataBand = `<section class="grid grid-cols-1 md:grid-cols-12 gap-0 min-h-[40vh]">
+    <div class="p-4 sm:px-6 md:px-8 border-b brutalist-border bg-white/5 mono text-xs uppercase md:col-span-12">
+      ${rows.filter(([, v]) => v && String(v).trim() && String(v).trim().toUpperCase() !== 'TBA').map(([label, value]) => `<p><span class="opacity-50">[ ${esc(label)} ]</span> ${esc(value)}</p>`).join('\n')}
+      ${event.partnershipCategories ? `<p class="opacity-50">[ RELEVANT BRAND PARTNERSHIP CATEGORIES ]</p><p class="normal-case">${esc(event.partnershipCategories)}</p>` : ''}
+      ${event.about ? `<p class="opacity-50 mt-4">[ ABOUT ]</p><p class="normal-case">${esc(event.about)}</p>` : ''}
+      ${flyerUrl ? `<p class="mt-4"><a href="${esc(flyerUrl)}" target="_blank" rel="noreferrer" class="inline-block border border-white px-3 py-2 uppercase hover:bg-white hover:text-black">Open Presentation Deck</a></p>` : ''}
+      <p class="mt-4 opacity-40">[ LIVE FROM D1 ]</p>
+    </div>
+  </section>`;
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width" />
 <meta name="description" content="${esc(String(event.about || event.title)).slice(0, 150)}" />
-${cssLink}
+${shell.cssLinks}
 <meta property="og:title" content="W47 // ${esc(event.title)}" />
 <meta name="twitter:card" content="summary_large_image" />
-<script type="application/ld+json">${jsonLd}</script>
 <title>W47 // ${esc(event.title)}</title>
 </head>
 <body>
 <div class="grain-overlay"></div>
 <main>
-<header class="p-4 sm:p-6 md:p-8 border-b brutalist-border">
-<a href="/" class="mono text-xs uppercase opacity-60 hover:opacity-100">&larr; Manifest</a>
-<h1 class="text-[clamp(2.4rem,9vw,5.5rem)] font-black tracking-tighter uppercase mt-6">${esc(event.title)}</h1>
-<p class="mono text-xs uppercase opacity-60 mt-2">${esc(n.dateStatus || '')}</p>
+<header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col md:flex-row md:justify-between md:items-end gap-4">
+<a href="/" class="mono text-xs uppercase opacity-60 hover:opacity-100">[ ← BACK_TO_MANIFEST ]</a>
 </header>
-${buildDetailEventFragment(event, r2Base)}
+<section class="border-b brutalist-border px-4 sm:px-6 md:px-8 py-7 md:py-10 uppercase">
+<p class="mono text-xs opacity-60 mb-3">${esc(event.dateDisplay)} // ${esc(event.locationDisplay)}</p>
+<h1 class="text-5xl md:text-7xl font-black tracking-tighter leading-none">${esc(event.title)}</h1>
+<p class="mono text-xs mt-4 opacity-70">// ${esc(event.category)}</p>
+</section>
+${dataBand}
 </main>
+${shell.dialogHtml}
+${shell.scriptTags}
 </body>
 </html>`;
-      return new Response(html, { status: 200, headers: buildDetailHeaders() });
-    } catch {
-      return staticResponse;
-    }
-  }
+}
 
-  // Existing page: refresh the data-driven fragments from D1.
-  let staticHtml = await staticResponse.text();
+export async function renderEventDetail(env, slug, staticResponse, staticPageExists) {
+  const r2Base = String(env.R2_PUBLIC_BASE ?? '').trim().replace(/\/$/, '');
   let event;
   try {
     const events = await fetchEventsOrThrow(env);
     event = events.find((e) => e.slug === slug);
   } catch {
+    return staticResponse; // D1 hiccup → untouched static build
+  }
+
+  if (!staticPageExists) {
+    // New event not in the last build: render a complete ad-hoc page using
+    // the FULL built-page shell (all stylesheets + interest dialog + scripts)
+    // so it matches the styled event pages instead of a bare 404-template.
+    let event2 = event;
+    if (!event2) {
+      try {
+        const events = await fetchEventsOrThrow(env);
+        event2 = events.find((e) => e.slug === slug);
+      } catch {
+        return staticResponse;
+      }
+    }
+    if (!event2) return staticResponse;
+    const shell = await getAdHocShell(env, new URL(staticResponse.url).origin);
+    const html = buildAdHocDetailHtml(event2, shell, r2Base);
+    return new Response(html, { status: 200, headers: buildDetailHeaders() });
+  }
+
+  if (!event) {
+    // Soft deleted / renamed while the static page still exists → 404, but keep
+    // the styled template shell instead of a bare response when possible.
+    let staticHtml;
+    try {
+      staticHtml = await staticResponse.text();
+    } catch {
+      return new Response(null, { status: 404, headers: buildDetailHeaders() });
+    }
+    return new Response(staticHtml, { status: 404, headers: { ...buildDetailHeaders(), 'cache-control': 'no-store' } });
+  }
+
+  // Existing page: refresh the data-driven field values from D1 IN PLACE via
+  // the [data-live=…] markers. Never appends — template drift degrades to
+  // stale-but-single copy, never duplicates.
+  let staticHtml;
+  try {
+    staticHtml = await staticResponse.text();
+  } catch {
     return staticResponse;
   }
-  if (!event) {
-    // Soft deleted / renamed while the static page still exists → 410-ish via 404 page
-    return new Response(null, { status: 404, headers: { ...buildDetailHeaders() } });
-  }
-  const r2Base = String(env.R2_PUBLIC_BASE ?? '').trim().replace(/\/$/, '');
-  const fragment = buildDetailEventFragment(event, r2Base);
-  const marker = '<div data-live-d1-detail="1"></div>';
-  if (staticHtml.includes(marker)) {
-    staticHtml = staticHtml.replace(marker, fragment);
-    staticHtml = staticHtml.replace(/<span id="live-title">[\s\S]*?<\/span>/, `<span id="live-title">${esc(event.title)}</span>`);
-    return new Response(staticHtml, { status: 200, headers: buildDetailHeaders() });
-  }
-  // Built page predates the live markers → append a live data band and fix the
-  // flyer link if the built one went stale.
-  staticHtml = staticHtml.replace('</main>', `${fragment}</main>`);
-  return new Response(staticHtml, { status: 200, headers: buildDetailHeaders() });
+  const updatedHtml = applyLiveFields(staticHtml, event, r2Base);
+  return new Response(updatedHtml, { status: 200, headers: buildDetailHeaders() });
 }
 
 function buildDetailHeaders() {
