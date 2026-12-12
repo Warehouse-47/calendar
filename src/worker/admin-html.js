@@ -117,6 +117,7 @@ export function adminHtml() {
   let current = 'event', rows = [], readOnly = true;
   const $ = (id) => document.getElementById(id);
   const token = () => localStorage.getItem('w47AdminToken') || '';
+  function escHtml(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
   SECTIONS.forEach((s) => {
     const b = document.createElement('button');
@@ -126,7 +127,7 @@ export function adminHtml() {
     $('tabs').appendChild(b);
   });
 
-  function status(text, cls = '') { $('status').innerHTML = '<span class="' + cls + '">' + text + '</span>'; }
+  function status(text, cls = '') { const s = $('status'); s.textContent = ''; const span = document.createElement('span'); span.className = cls; span.textContent = text; s.appendChild(span); }
   function pick(obj, keys) { for (const k of keys) { const v = obj[k]; if (typeof v === 'string' && v.trim()) return v; } return ''; }
 
   async function call(path, opts = {}) {
@@ -144,7 +145,7 @@ export function adminHtml() {
     $('count').textContent = rows.length ? rows.length + ' items' + (isDbSection() ? ' · from D1 (live master)' : ' · drag ≡ to reorder') : '';
     if (!rows.length) { grid.innerHTML = '<div class="muted">No rows. Load Latest first.</div>'; return; }
     rows.forEach((row, i) => {
-      const card = document.createElement('article'); card.className = 'card'; card.draggable = !readOnly && !isDbSection(); card.dataset.index = i;
+      const card = document.createElement('article'); card.className = 'card'; card.draggable = !readOnly; card.dataset.index = i;
       const title = pick(row, TITLE_KEYS) || '(untitled)';
       const sub = [pick(row, SUB_KEYS), row._normalized && row._normalized.dateStatus].filter(Boolean).join(' · ');
       const snippet = pick(row, SNIPPET_KEYS);
@@ -156,6 +157,7 @@ export function adminHtml() {
         } else {
           const ph = document.createElement('div'); ph.className = 'thumb-placeholder'; ph.textContent = 'NO IMAGE'; card.appendChild(ph);
         }
+        const handle = document.createElement('span'); handle.className = 'handle'; handle.title = 'Drag to reorder (saves to D1)'; handle.textContent = '≡'; card.appendChild(handle);
       } else {
         card.innerHTML = '<span class="handle" title="Drag to reorder">≡</span>';
       }
@@ -179,12 +181,12 @@ export function adminHtml() {
         actions.appendChild(edit);
       }
       card.appendChild(actions);
-      if (!isDbSection()) wireDrag(card);
+      wireDrag(card);
       grid.appendChild(card);
     });
     if (isDbSection()) {
       const hint = document.createElement('div'); hint.className = 'muted'; hint.style.gridColumn = '1/-1';
-      hint.textContent = 'Events live in D1 (the site master). Edits land on the website after Publish → Site.';
+      hint.textContent = 'Events live in D1 (the site master). Edits appear on the site within seconds via live rendering — no publish needed. Drag cards to set display order (saves immediately).';
       grid.appendChild(hint);
     }
   }
@@ -242,8 +244,8 @@ export function adminHtml() {
     try {
       const resp = await fetch('/api/media?slug=' + encodeURIComponent(slug) + '&filename=' + encodeURIComponent(file.name) + '&kind=events', { method:'POST', headers: { authorization:'Bearer ' + token(), 'content-type': file.type }, body: file });
       const data = await resp.json().catch(() => ({ ok:false, error:'Bad response (HTTP ' + resp.status + ')' }));
-      if (!data.ok) { statusEl.innerHTML = '<span class="err">✗ ' + (data.error || 'Upload failed') + '</span>'; return; }
-      statusEl.innerHTML = '<span class="ok">✓ Stored in R2 and linked to this event (key: ' + data.key + '). Publish → Site to show it.</span>';
+      if (!data.ok) { statusEl.innerHTML = '<span class="err">✗ ' + escHtml(data.error || 'Upload failed') + '</span>'; return; }
+      statusEl.innerHTML = '<span class="ok">✓ Stored in R2 and linked to this event (key: ' + escHtml(data.key) + '). Live on the site within seconds — publish only refreshes the static snapshot.</span>';
     } catch (e) {
       statusEl.innerHTML = '<span class="err">✗ ' + e.message + '</span>';
     }
@@ -253,7 +255,7 @@ export function adminHtml() {
     const row = rows[i]; if (!row || !row.slug) return;
     if (!confirm('Hide "' + (row.title || row.slug) + '" from the site? It stays in D1 and can be restored — Publish applies the change.')) return;
     const res = await call('/api/db/events/' + encodeURIComponent(row.slug), { method:'DELETE' });
-    if (res.ok) { status('✓ Hidden. Publish → Site to apply.', 'ok'); loadLatest(); }
+      if (res.ok) { status('✓ Hidden. Publish refreshes the static snapshot; the live site updates within seconds.', 'ok'); loadLatest(); }
     else status('✗ ' + (res.error || 'Delete failed'), 'err');
   }
 
@@ -292,7 +294,7 @@ export function adminHtml() {
       $('dlgSave').disabled = true; status('Saving to D1…');
       const res = await call('/api/db/events/' + encodeURIComponent($('dlgSave').dataset.slug), { method:'PATCH', body: JSON.stringify(updates) });
       $('dlgSave').disabled = false;
-      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1. Publish → Site to push it live.', 'ok'); loadLatest(); }
+      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1 — live on the site within seconds. Publish only refreshes the static snapshot + sitemap.', 'ok'); loadLatest(); }
       else status('✗ ' + (res.error || 'Save failed'), 'err');
       return;
     }
@@ -327,13 +329,21 @@ export function adminHtml() {
     card.addEventListener('dragend', () => { card.classList.remove('dragging'); document.querySelectorAll('.card.drop-target').forEach((c) => c.classList.remove('drop-target')); });
     card.addEventListener('dragover', (e) => { e.preventDefault(); card.classList.add('drop-target'); });
     card.addEventListener('dragleave', () => card.classList.remove('drop-target'));
-    card.addEventListener('drop', (e) => {
+    card.addEventListener('drop', async (e) => {
       e.preventDefault(); card.classList.remove('drop-target');
       const from = Number(e.dataTransfer.getData('text/plain'));
       const to = Number(card.dataset.index);
       if (Number.isNaN(from) || from === to) return;
       const [moved] = rows.splice(from, 1); rows.splice(to, 0, moved);
       renderCards();
+      if (isDbSection()) {
+        // Persist the new order straight to D1 (order_index per slug).
+        status('Saving new order to D1…');
+        const res = await call('/api/db/events-reorder', { method: 'POST', body: JSON.stringify({ slugs: rows.map((r) => r.slug) }) });
+        if (res.ok) status('✓ Order saved — live list updates on the site within seconds.', 'ok');
+        else { status('✗ ' + (res.error || 'Reorder failed'), 'err'); loadLatest(); }
+        return;
+      }
       status('Order changed locally. Order lives in sheet column "Order" — publish after saving via popups (sequencing write-back lands with sheet creds).', 'warn');
     });
   }
@@ -363,6 +373,10 @@ export function adminHtml() {
     const res = await call('/api/validate?section=' + current);
     if (res.ok === false && res.error) { status('✗ ' + res.error, 'err'); return; }
     if (res.duplicateSlugs && res.duplicateSlugs.length) status('✗ duplicate slugs: ' + res.duplicateSlugs.join(', '), 'err');
+    else if (res.nearDuplicates && res.nearDuplicates.length) {
+      const groups = res.nearDuplicates.map((g) => g.slugs.join(' ≈ ')).join(' | ');
+      status('⚠ ' + res.nearDuplicates.length + ' likely duplicate group(s): ' + groups, 'warn');
+    }
     else status('✓ valid — ' + res.count + ' items' + (res.warnings && res.warnings.length ? ' · ' + res.warnings.length + ' warning(s)' : ''), 'ok');
     showWarnings(res.warnings);
   };

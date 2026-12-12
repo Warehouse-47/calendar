@@ -48,6 +48,31 @@ jobs:
       - name: Validate generated data
         run: npm run validate:data
 
+      - name: Syntax-check worker modules
+        run: |
+          # A worker syntax error would 500 every live-rendered route; catch it
+          # before deploy. (Node parses each module standalone.)
+          for f in src/worker/*.js src/lib/*.js; do node --check "$f"; done
+          echo "worker + lib modules parse clean"
+
+      - name: Near-duplicate event check (advisory)
+        run: |
+          # Editorial duplicates (same title ±45 days) surface as admin
+          # warnings via /api/validate; log them here so nightly runs expose
+          # the drift without blocking deploys.
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs';
+            import { findNearDuplicateGroups } from './src/lib/events-core.js';
+            const events = JSON.parse(readFileSync('src/data/events.generated.json', 'utf-8'));
+            const groups = findNearDuplicateGroups(events);
+            if (groups.length) {
+              console.log('⚠ near-duplicate event groups (review in admin → Validate):');
+              for (const g of groups) console.log('  -', g.map((e) => e.slug).join(' ≈ '));
+            } else {
+              console.log('✓ no near-duplicate events');
+            }
+          "
+
       - name: Build (live sheet → fallback generated JSON)
         env:
           PUBLIC_SITE_URL: ${{ secrets.PUBLIC_SITE_URL }}

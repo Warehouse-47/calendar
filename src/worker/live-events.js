@@ -85,6 +85,11 @@ const SECTION_ORDER = [
   { key: 'HISTORY', label: 'History' },
 ];
 
+// Build-time PUBLIC_INTEREST_APPS_SCRIPT_URL is baked into static pages; the
+// worker builds ad-hoc pages at request time, so the runtime var (set in
+// wrangler vars or inherited from the build env) feeds the interest modal here.
+let interestEndpointGlobal = '';
+
 // Public/_headers only applies to the static assets layer — NOT to responses
 // the worker builds itself. Live-rendered pages must re-state the same policy.
 const SECURITY_HEADERS = {
@@ -342,6 +347,7 @@ async function getAdHocShell(env, origin) {
 export function buildAdHocDetailHtml(event, shell, r2Base) {
   const n = event._normalized ?? {};
   const flyerUrl = flyerLink(event, r2Base);
+  const interestEndpoint = String(interestEndpointGlobal ?? '').trim();
   const rows = [
     ['Category', event.category],
     ['Type', String(n.cleanType || '')],
@@ -359,6 +365,10 @@ export function buildAdHocDetailHtml(event, shell, r2Base) {
       ${event.partnershipCategories ? `<p class="opacity-50">[ RELEVANT BRAND PARTNERSHIP CATEGORIES ]</p><p class="normal-case">${esc(event.partnershipCategories)}</p>` : ''}
       ${event.about ? `<p class="opacity-50 mt-4">[ ABOUT ]</p><p class="normal-case">${esc(event.about)}</p>` : ''}
       ${flyerUrl ? `<p class="mt-4"><a href="${esc(flyerUrl)}" target="_blank" rel="noreferrer" class="inline-block border border-white px-3 py-2 uppercase hover:bg-white hover:text-black">Open Presentation Deck</a></p>` : ''}
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <button type="button" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black" data-open-interest-modal data-event-title="${esc(event.title)}" data-event-date="${esc(event.dateDisplay)}" data-event-location="${esc(event.locationDisplay)}" data-submit-endpoint="${esc(interestEndpoint)}">Register Interest</button>
+      </div>
+      <p class="mono text-[10px] uppercase opacity-55 mt-3">[ Interest options: Attend or Associate ]</p>
       <p class="mt-4 opacity-40">[ LIVE FROM D1 ]</p>
     </div>
   </section>`;
@@ -394,6 +404,7 @@ ${shell.scriptTags}
 
 export async function renderEventDetail(env, slug, staticResponse, staticPageExists) {
   const r2Base = String(env.R2_PUBLIC_BASE ?? '').trim().replace(/\/$/, '');
+  interestEndpointGlobal = String(env.PUBLIC_INTEREST_APPS_SCRIPT_URL ?? '').trim();
   let event;
   try {
     const events = await fetchEventsOrThrow(env);

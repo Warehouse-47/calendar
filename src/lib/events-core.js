@@ -169,24 +169,55 @@ export function parseEventDate(raw) {
 
   let m = cleaned.match(dayMonthYear);
   if (m) {
-    return { date: new Date(Date.UTC(Number(m[3]), monthIndex(m[2]), Number(m[1]))), precision: 'day' };
+    return checkedUtcDate(Number(m[3]), monthIndex(m[2]), Number(m[1]));
   }
   m = cleaned.match(monthDayYear);
   if (m) {
-    return { date: new Date(Date.UTC(Number(m[3]), monthIndex(m[1]), Number(m[2]))), precision: 'day' };
+    return checkedUtcDate(Number(m[3]), monthIndex(m[1]), Number(m[2]));
   }
   m = cleaned.match(monthYear);
   if (m) {
     // Month-only precision: the event happens SOMETIME that month — treat as
     // UPCOMING/HISTORY by month-end vs month-start (never ACTIVE — too coarse).
-    return { date: new Date(Date.UTC(Number(m[2]), monthIndex(m[1]), 1)), precision: 'month' };
+    const year = Number(m[2]);
+    const month = monthIndex(m[1]);
+    if (month < 0 || year < 1970 || year > 2999) {
+      return { date: null, precision: null };
+    }
+    return { date: new Date(Date.UTC(year, month, 1)), precision: 'month' };
   }
   m = cleaned.match(bareYear);
   if (m) {
-    return { date: new Date(Date.UTC(Number(m[1]), 0, 1)), precision: 'year' };
+    const year = Number(m[1]);
+    if (year < 1970 || year > 2999) {
+      return { date: null, precision: null };
+    }
+    return { date: new Date(Date.UTC(year, 0, 1)), precision: 'year' };
+  }
+  // Last resort: native parsing. Only trust it when the string contains a
+  // real month token — bare junk ("Foo 2026") relies on locale-sensitive
+  // Date behavior and produced nonsense like 2025-12-31 on IST hosts.
+  if (!new RegExp(`(${monthNames})`, 'i').test(cleaned)) {
+    return { date: null, precision: null };
   }
   const parsed = new Date(cleaned);
   return Number.isNaN(parsed.getTime()) ? { date: null, precision: null } : { date: parsed, precision: 'day' };
+}
+
+/**
+ * Build a UTC date but REJECT rollover artifacts (31 February silently
+ * becoming 3 March). If the calendar overflowed, the source date was invalid
+ * — return null so the event classifies as TENTATIVE instead of lying.
+ */
+function checkedUtcDate(year, month, day) {
+  if (month < 0 || year < 1970 || year > 2999 || day < 1 || day > 31) {
+    return { date: null, precision: null };
+  }
+  const date = new Date(Date.UTC(year, month, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month || date.getUTCDate() !== day) {
+    return { date: null, precision: null }; // rolled over — impossible date
+  }
+  return { date, precision: 'day' };
 }
 
 function monthIndex(name) {
@@ -366,4 +397,59 @@ export function getUniqueLocations(events) {
   return [...new Set(events.map((event) => event.locationUpper))]
     .filter((location) => location !== 'TBC' && location !== 'TBA' && location !== '')
     .sort((a, b) => a.localeCompare(b));
+}
+/**
+ * Near-duplicate detection for editorial review: same normalized title AND
+ * parseable dates within WINDOW_DAYS (or both unparseable) = likely the same
+ * event imported twice. Returns groups of slugs to merge (first = keeper).
+ * Exact slug dupes never reach here (normalizeEvents suffixes them), so this
+ * catches the "-2/-3" clones while they are still distinct rows.
+ */
+const NEAR_DUP_WINDOW_DAYS = 45;
+
+export function findNearDuplicateGroups(events, { windowDays = NEAR_DUP_WINDOW_DAYS } = {}) {
+  const normTitle = (t) =>
+    String(t ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const dayKey = (event) => {
+    const { date, precision } = parseEventDate(event?.dateDisplay);
+    if (!date || precision === null) return null;
+    return Math.floor(date.getTime() / 86400000);
+  };
+
+  // Bucket by normalized title, then compare date keys inside each bucket.
+  const buckets = new Map();
+  for (const event of events) {
+    const key = normTitle(event?.title);
+    if (!key) continue;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(event);
+  }
+
+  const groups = [];
+  for (const [, members] of buckets) {
+    if (members.length < 2) continue;
+    const remaining = [...members];
+    while (remaining.length > 1) {
+      const seed = remaining.shift();
+      const seedDay = dayKey(seed);
+      const cluster = [seed];
+      for (let i = remaining.length - 1; i >= 0; i -= 1) {
+        const otherDay = dayKey(remaining[i]);
+        const bothUnknown = seedDay === null && otherDay === null;
+        const withinWindow =
+          seedDay !== null &&
+          otherDay !== null &&
+          Math.abs(seedDay - otherDay) <= windowDays;
+        if (bothUnknown || withinWindow) {
+          cluster.push(remaining.splice(i, 1)[0]);
+        }
+      }
+      if (cluster.length > 1) groups.push(cluster);
+    }
+  }
+  return groups;
 }

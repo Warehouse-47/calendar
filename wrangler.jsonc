@@ -10,7 +10,7 @@
     // rendering templates + static fallbacks on the /, /events/* routes).
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/", "/events", "/events/*", "/admin", "/admin/*", "/api/*", "/health"]
+    "run_worker_first": ["/", "/events", "/events/*", "/admin", "/admin/*", "/api/*", "/health", "/sitemap.xml"]
   },
   "observability": {
     "enabled": true
@@ -41,7 +41,9 @@
     // Public base of the media bucket for r2:<key> flyer URLs (admin upload
     // responses + /api/db/events payloads). Keep in sync with the bucket's
     // dev-url (npx wrangler r2 bucket dev-url get w47-calendar-media).
-    "R2_PUBLIC_BASE": "https://pub-484795106cf4461f8d4bdfe4cef4cd71.r2.dev"
+    "R2_PUBLIC_BASE": "https://pub-484795106cf4461f8d4bdfe4cef4cd71.r2.dev",
+    // Canonical origin used by the live worker-rendered sitemap + fallbacks.
+    "PUBLIC_SITE_URL": "https://w47-calendar.empty-bar-0a9c.workers.dev"
   }
 }
 

@@ -17,7 +17,7 @@
  * COLLAB_SHEET_ID, PORTFOLIO_SHEET_ID, DRY_RUN ("1" = publish is a no-op).
  */
 
-import { normalizeEvents } from '../lib/events-core.js';
+import { normalizeEvents, findNearDuplicateGroups } from '../lib/events-core.js';
 import { normalizeCollaborationRows, COLLABORATION_SECTIONS } from '../lib/collaboration-core.js';
 import { buildPortfolioOutput } from '../lib/portfolio-core.js';
 import { toGoogleSheetCsvUrl } from '../lib/google-sheet-url.js';
@@ -25,6 +25,7 @@ import { parseCsvRows } from '../lib/csv.js';
 import { adminHtml } from './admin-html.js';
 import { mirrorSnapshots } from './d1-snapshots.js';
 import { renderHomepage, renderEventDetail } from './live-events.js';
+import { renderSitemap } from './live-sitemap.js';
 import {
   listEventRows,
   getEventRow,
@@ -317,7 +318,24 @@ export default {
         hasLiveRender: true,
       });
     }
-
+    // --- Live sitemap from D1: post-build events appear immediately with
+    // lastmod = updated_at. D1 failure → built static sitemap asset.
+    if (request.method === 'GET' && path === '/sitemap.xml' && env.DB) {
+      try {
+        const xml = await renderSitemap(env);
+        if (xml) {
+          return new Response(xml, {
+            status: 200,
+            headers: {
+              'content-type': 'application/xml; charset=utf-8',
+              'cache-control': 'public, max-age=0, s-maxage=300',
+            },
+          });
+        }
+      } catch {
+        // fall through to the built asset
+      }
+    }
     // --- LIVE D1 rendering for the events-driven pages (owner model:
     // admin edit → next refresh shows it, no republish needed). Any failure
     // falls back to the built static assets via ASSETS.fetch(request).
@@ -472,7 +490,16 @@ export default {
         const { rows, warnings } = await buildSectionRows(env, section);
         const slugs = rows.map((row) => String(row.slug ?? ''));
         const dups = [...new Set(slugs.filter((s, i) => slugs.indexOf(s) !== i))];
-        return json({ ok: dups.length === 0, section, count: rows.length, duplicateSlugs: dups, warnings });
+        let nearDuplicates = [];
+        if (section === 'event') {
+          // Editorial near-dupes: same title within ±45 days = likely the same
+          // event imported twice (the -2/-3 slug clones). Report, don't fail.
+          nearDuplicates = findNearDuplicateGroups(rows).map((group) => ({
+            titles: group.map((e) => e.title),
+            slugs: group.map((e) => e.slug),
+          }));
+        }
+        return json({ ok: dups.length === 0, section, count: rows.length, duplicateSlugs: dups, nearDuplicates, warnings });
       } catch (error) {
         return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 200);
       }
