@@ -14,6 +14,10 @@
     "sync:portfolio": "node scripts/sync-portfolio.mjs",
     "sync:portfolio:local": "node scripts/sync-portfolio.mjs --env-file .env",
     "validate:data": "node scripts/validate-data.mjs",
+    "smoke-test": "node scripts/audit-sql.mjs && node scripts/smoke-test.mjs --base https://w47-calendar.empty-bar-0a9c.workers.dev",
+    "smoke-test:local": "node scripts/audit-sql.mjs && node scripts/smoke-test.mjs --base http://localhost:8787",
+    "audit-sql": "node scripts/audit-sql.mjs",
+    "smoke-test:local": "node scripts/smoke-test.mjs --base http://localhost:8787",
     "deploy": "npm run build && wrangler deploy",
     "deploy:preview": "npm run build && wrangler versions upload",
     "cf:dev": "wrangler dev"

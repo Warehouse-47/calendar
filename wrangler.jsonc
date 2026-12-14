@@ -10,7 +10,7 @@
     // rendering templates + static fallbacks on the /, /events/* routes).
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/", "/events", "/events/*", "/collaboration/*", "/portfolio", "/portfolio/*", "/best-practices", "/admin", "/admin/*", "/api/*", "/health", "/sitemap.xml"]
+    "run_worker_first": ["/", "/events", "/events/*", "/collaboration", "/collaboration/*", "/portfolio", "/portfolio/*", "/best-practices", "/best-practices/*", "/admin", "/admin/*", "/api/*", "/health", "/sitemap.xml"]
   },
   "observability": {
     "enabled": true

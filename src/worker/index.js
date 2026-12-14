@@ -351,14 +351,19 @@ export default {
     // --- LIVE D1 rendering for the events-driven pages (owner model:
     // admin edit → next refresh shows it, no republish needed). Any failure
     // falls back to the built static assets via ASSETS.fetch(request).
+    // fallbackToStatic: serve the built asset but strip cacheability — an
+    // edge-cached static response would pin pre-edit content (Save=live break)
+    const fallbackToStatic = async () => {
+      try {
+        const res = await env.ASSETS.fetch(request);
+        const headers = new Headers(res.headers);
+        headers.set('cache-control', 'no-store');
+        return new Response(res.body, { status: res.status, headers });
+      } catch {
+        return json({ ok: false, error: 'Not found' }, 404);
+      }
+    };
     if (request.method === 'GET' && env.DB && (path === '/' || path === '/events' || path === '/events/' || path.startsWith('/events/'))) {
-      const fallbackToStatic = async () => {
-        try {
-          return await env.ASSETS.fetch(request);
-        } catch {
-          return json({ ok: false, error: 'Not found' }, 404);
-        }
-      };
       try {
         const eventSlug = path === '/events/' || path === '/events'
           ? ''
@@ -414,10 +419,16 @@ export default {
           console.error('[live-render] section render failed:', error instanceof Error ? `${error.message}\n${error.stack}` : error);
         }
         if (rendered) return rendered;
+        // Static fallback: MUST be a fresh fetch with no-store — the old
+        // public/must-revalidate fallback here let the edge cache pin
+        // pre-render pages, breaking Save=live after any render hiccup.
         try {
-          return await env.ASSETS.fetch(request);
+          const res = await env.ASSETS.fetch(request);
+          const headers = new Headers(res.headers);
+          headers.set('cache-control', 'no-store');
+          return new Response(res.body, { status: res.status, headers });
         } catch {
-          return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+          return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
         }
       };
       try {
@@ -541,6 +552,9 @@ export default {
     const CONTENT_SECTIONS = ['brand', 'artist', 'playbook', 'influencer', 'category', 'activation'];
     if (request.method === 'GET' && path === '/api/db/content') {
       const section = url.searchParams.get('section') ?? '';
+      if (!CONTENT_SECTIONS.includes(section)) {
+        return json({ ok: false, error: `Unknown section "${section}".` }, 400);
+      }
       const listing = await listContentRows(env, section, { includeDeleted: url.searchParams.get('deleted') === '1' });
       if (!listing.ok) return json(listing, 502);
       return json({ ok: true, section, count: listing.rows.length, rows: listing.rows });
@@ -562,6 +576,9 @@ export default {
         const rest = decodeURIComponent(path.replace('/api/db/content/', ''));
         const [section, ...slugParts] = rest.split('/');
         const slug = slugParts.join('/');
+        if (!CONTENT_SECTIONS.includes(section) || !slug) {
+          return json({ ok: false, error: `Bad content path (need /api/db/content/<section>/<slug>).` }, 400);
+        }
         const body = await request.json();
         const result = await updateContentRow(env, section, slug, body?.fields ?? body ?? {});
         return json(result, result.ok ? 200 : (result.status ?? 500));
@@ -574,6 +591,9 @@ export default {
       const rest = decodeURIComponent(path.replace('/api/db/content/', ''));
       const [section, ...slugParts] = rest.split('/');
       const slug = slugParts.join('/');
+      if (!CONTENT_SECTIONS.includes(section) || !slug) {
+        return json({ ok: false, error: `Bad content path (need /api/db/content/<section>/<slug>).` }, 400);
+      }
       const result = await setContentDeleted(env, section, slug, url.searchParams.get('restore') === '1' ? false : true);
       return json(result, result.ok ? 200 : 500);
     }

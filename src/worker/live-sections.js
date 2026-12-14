@@ -295,9 +295,10 @@ export async function renderPortfolioCategory(env, staticHtml, categoryName) {
     return null;
   }
   const rows = entries.map(activationRowHtml).join('\n      ');
-  // The category feed list: the <div> right after the lg grid header. Anchor on
-  // the header's last cell text via a lenient match on the grid container.
-  const anchor = /(<div class="col-span-2 text-right">Action<\/div>\s*<\/div>\s*<\/div>\s*<div>)[\s\S]*?(<\/div>\s*<\/section>)/;
+  // Anchor on the header-row tail: …Action</div> closes the header cells div,
+  // then </div> closes the grid, then the entries <div> opens. Whitespace-
+  // tolerant (\s*): the built page has no pretty-printed newlines.
+  const anchor = /(<div class="col-span-2 text-right">Action<\/div>\s*<\/div>\s*<div>)[\s\S]*?(<\/div>\s*<\/section>)/;
   if (!anchor.test(staticHtml)) return null;
   staticHtml = staticHtml.replace(anchor, (_m, open) => `${open}\n      ${rows}\n    ${'</div>'}\n  ${'</section>'}`);
   return htmlResponse(staticHtml);
