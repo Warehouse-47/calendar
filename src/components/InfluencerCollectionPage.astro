@@ -37,7 +37,9 @@ function uniqueSorted(values: Array<string | undefined>) {
 const categoryValues = uniqueSorted(entries.map((e) => e.category));
 const nicheValues = uniqueSorted(entries.map((e) => e.niche));
 const tierValues = uniqueSorted(entries.map((e) => e.tier));
-const filterOptions = ['ALL', ...categoryValues];
+const categoryFilterOptions = ['ALL', ...categoryValues];
+const nicheFilterOptions = ['ALL', ...nicheValues];
+const tierFilterOptions = ['ALL', ...tierValues];
 
 const collaborationStructuredData = [
   buildCollectionPageStructuredData({ path, name: title, description }),
@@ -94,15 +96,44 @@ const collaborationStructuredData = [
     </div>
   </section>
 
-  <!-- FILTER BAR -->
-  {filterOptions.length > 1 && (
+  <!-- FILTER BARS: category + niche + tier (each filters independently; a
+       row must match ALL active non-ALL selections) -->
+  {categoryFilterOptions.length > 1 && (
     <section class="border-b brutalist-border bg-white/5 px-4 sm:px-6 md:px-8 py-4 mono text-xs uppercase">
       <div class="category-filter-row w-full max-w-6xl mx-auto">
         <span class="category-filter-label opacity-50 tracking-widest">[FILTER_CATEGORY]</span>
         <div class="category-filter-bar" role="group">
-          {filterOptions.map((val) => (
-            <button type="button" class="category-filter-button" data-filter={val} data-active={val === 'ALL' ? 'true' : 'false'}>
-              {val === 'ALL' ? 'ALL_FILTERS' : val.toUpperCase()}
+          {categoryFilterOptions.map((val) => (
+            <button type="button" class="category-filter-button" data-filter-dim="category" data-filter={val} data-active={val === 'ALL' ? 'true' : 'false'}>
+              {val === 'ALL' ? 'ALL_CATEGORIES' : val.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+  {nicheFilterOptions.length > 1 && (
+    <section class="border-b brutalist-border bg-white/5 px-4 sm:px-6 md:px-8 py-4 mono text-xs uppercase">
+      <div class="category-filter-row w-full max-w-6xl mx-auto">
+        <span class="category-filter-label opacity-50 tracking-widest">[FILTER_NICHE]</span>
+        <div class="category-filter-bar" role="group">
+          {nicheFilterOptions.map((val) => (
+            <button type="button" class="category-filter-button" data-filter-dim="niche" data-filter={val} data-active={val === 'ALL' ? 'true' : 'false'}>
+              {val === 'ALL' ? 'ALL_NICHES' : val.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+  {tierFilterOptions.length > 1 && (
+    <section class="border-b brutalist-border bg-white/5 px-4 sm:px-6 md:px-8 py-4 mono text-xs uppercase">
+      <div class="category-filter-row w-full max-w-6xl mx-auto">
+        <span class="category-filter-label opacity-50 tracking-widest">[FILTER_TIER]</span>
+        <div class="category-filter-bar" role="group">
+          {tierFilterOptions.map((val) => (
+            <button type="button" class="category-filter-button" data-filter-dim="tier" data-filter={val} data-active={val === 'ALL' ? 'true' : 'false'}>
+              {val === 'ALL' ? 'ALL_TIERS' : val.toUpperCase()}
             </button>
           ))}
         </div>
@@ -123,6 +154,8 @@ const collaborationStructuredData = [
         <article
           class="influencer-row group block border-b brutalist-border hover:bg-white transition-none"
           data-category={entry.category || sheetName}
+          data-niche={entry.niche || ''}
+          data-tier={entry.tier || ''}
         >
           <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-8 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
             <!-- Name, Handle, Niche, Category, Tier -->
@@ -166,17 +199,30 @@ const collaborationStructuredData = [
 
 <script>
   document.addEventListener('astro:page-load', () => {
+    // Multi-dimension filter: chips are grouped by data-filter-dim
+    // (category/niche/tier). Within a dimension the pick is exclusive; across
+    // dimensions a row must match every active (non-ALL) selection.
     const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
     const rows = document.querySelectorAll<HTMLElement>('.influencer-row');
+    const active: Record<string, string> = { category: 'ALL', niche: 'ALL', tier: 'ALL' };
+
+    function apply() {
+      rows.forEach(row => {
+        const show = Object.entries(active).every(([dim, val]) =>
+          val === 'ALL' || (row.getAttribute(`data-${dim}`) || '') === val
+        );
+        row.style.display = show ? 'block' : 'none';
+      });
+    }
 
     buttons.forEach(btn => {
       btn.addEventListener('click', () => {
-        const filter = btn.getAttribute('data-filter');
-        buttons.forEach(b => b.dataset.active = b === btn ? 'true' : 'false');
-        rows.forEach(row => {
-          const cat = row.getAttribute('data-category');
-          row.style.display = (filter === 'ALL' || cat === filter) ? 'block' : 'none';
-        });
+        const dim = btn.getAttribute('data-filter-dim') || 'category';
+        const filter = btn.getAttribute('data-filter') || 'ALL';
+        active[dim] = filter;
+        // deactivate chip siblings within the same dimension only
+        document.querySelectorAll<HTMLButtonElement>(`[data-filter-dim="${dim}"]`).forEach(b => b.dataset.active = b === btn ? 'true' : 'false');
+        apply();
       });
     });
   });

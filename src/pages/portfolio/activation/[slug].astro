@@ -22,6 +22,7 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props;
+const coverImage = String(entry.ImageURL ?? '').trim();
 ---
 <Layout title={`${entry.Title} | Portfolio`} description={entry.About}>
   <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3">
@@ -35,6 +36,18 @@ const { entry } = Astro.props;
       <p class="mono text-xs opacity-60 mb-3 tracking-widest">{entry.Category} // {entry.Location}</p>
       <h1 class="text-5xl md:text-8xl font-black tracking-tighter leading-none">{entry.Title}</h1>
     </div>
+  </section>
+
+  <!-- Cover image (ImageURL column) — always emitted so the live renderer can
+       swap/hide it; hidden at build when the row carries no image -->
+  <section class="border-b brutalist-border" data-cover style={!/^https?:\/\//i.test(coverImage) ? 'display:none' : undefined}>
+    <img
+      src={/^https?:\/\//i.test(coverImage) ? coverImage : 'https://example.com/placeholder'}
+      alt={`${entry.Title} activation cover`}
+      class="w-full max-h-[520px] object-cover"
+      loading="eager"
+      onerror="this.parentElement.style.display='none'"
+    />
   </section>
 
   <section class="grid grid-cols-1 md:grid-cols-12 gap-0 min-h-[60vh]">

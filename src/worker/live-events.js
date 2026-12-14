@@ -216,7 +216,8 @@ export async function renderHomepage(env, staticResponse) {
     status: 200,
     headers: {
       'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'public, max-age=0, s-maxage=15',
+      // no-store: homepage filters/rows change on admin Save instantly.
+      'cache-control': 'no-store',
       ...SECURITY_HEADERS,
       'x-live-d1': '1',
     },
@@ -249,6 +250,7 @@ function buildLiveFieldMap(event, r2Base) {
     location: event.locationDisplay,
     title: event.title,
     type: n.cleanType || event.type || '',
+    scale: n.scaleTier || event.scaleTier || '',
     category: event.category,
     status: event.status === 'open' ? 'ACCESS OPEN' : 'CLOSED / SOLD OUT',
     venue: String(n.venue || '') || 'TBA',
@@ -512,7 +514,9 @@ export async function renderEventDetail(env, slug, staticResponse, staticPageExi
 function buildDetailHeaders() {
   return {
     'content-type': 'text/html; charset=utf-8',
-    'cache-control': 'public, max-age=0, s-maxage=15',
+    // no-store: detail pages must reflect admin edits INSTANTLY (the whole
+    // Save=live model). s-maxage=15 delayed updates up to 15s.
+    'cache-control': 'no-store',
     ...SECURITY_HEADERS,
     'x-live-d1': '1',
   };

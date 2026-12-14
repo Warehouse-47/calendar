@@ -67,6 +67,9 @@ const categoryValues = uniqueSorted(entries.map((entry) => entry.category));
 const locationValues = uniqueSorted(entries.map((entry) => entry.location));
 const statusValues = uniqueSorted(entries.map((entry) => entry.status));
 const categoryFilterOptions = ['ALL', ...categoryValues];
+// Brands don't carry a location column — showing a [Locations] stat counting
+// 0/1 reads as broken. Only render the card when the dataset has locations.
+const hasLocationData = entries.some((entry) => entry.location && entry.location.length > 0);
 ---
 
 <Layout title={title} description={description} structuredData={collaborationStructuredData}>
@@ -94,10 +97,12 @@ const categoryFilterOptions = ['ALL', ...categoryValues];
         <p class="opacity-50 tracking-widest">[Categories]</p>
         <p class="text-3xl font-black mt-2">{categoryValues.length.toString().padStart(2, '0')}</p>
       </article>
-      <article class="border brutalist-border p-5">
-        <p class="opacity-50 tracking-widest">[Locations]</p>
-        <p class="text-3xl font-black mt-2">{locationValues.length.toString().padStart(2, '0')}</p>
-      </article>
+      {hasLocationData && (
+        <article class="border brutalist-border p-5">
+          <p class="opacity-50 tracking-widest">[Locations]</p>
+          <p class="text-3xl font-black mt-2">{locationValues.length.toString().padStart(2, '0')}</p>
+        </article>
+      )}
       <article class="border brutalist-border p-5">
         <p class="opacity-50 tracking-widest">[Status]</p>
         <p class="text-3xl font-black mt-2">{statusValues[0] || 'OPEN'}</p>

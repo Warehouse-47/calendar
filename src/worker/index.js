@@ -339,7 +339,8 @@ export default {
             status: 200,
             headers: {
               'content-type': 'application/xml; charset=utf-8',
-              'cache-control': 'public, max-age=0, s-maxage=300',
+              // 60s: sitemap content is crawler-facing; brief staleness OK
+              'cache-control': 'public, max-age=0, s-maxage=60',
             },
           });
         }
@@ -441,8 +442,12 @@ export default {
         const categoryMatch = cleaned.match(/^\/portfolio\/([^/]+)$/);
         if (categoryMatch && !['activation'].includes(categoryMatch[1])) {
           const categorySlug = decodeURIComponent(categoryMatch[1]);
-          const snapshot = await readSnapshotSection(env, 'portfolio');
-          const cat = (snapshot?.Category ?? []).find((c) => String(c.Category_URL ?? '').endsWith(`/${categorySlug}`));
+          // D1 content tables are the master; snapshot only as fallback.
+          const catListing = await listContentRows(env, 'category');
+          const cats = (catListing.ok && catListing.rows.length > 0)
+            ? catListing.rows
+            : (await readSnapshotSection(env, 'portfolio'))?.Category ?? [];
+          const cat = cats.find((c) => String(c.Category_URL ?? '').replace(/\/$/, '') === `/portfolio/${categorySlug}` || String(c.Category_URL ?? '').endsWith(`/${categorySlug}`));
           if (!cat) {
             try {
               return await env.ASSETS.fetch(request);

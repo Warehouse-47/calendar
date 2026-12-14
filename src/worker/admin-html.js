@@ -207,7 +207,7 @@ export function adminHtml() {
 
   // Content-row editor (Brand/Artist/Playbook/Influencer/Category/Activation):
   // edits every string scalar of the stored row via PATCH /api/db/content.
-  function openContentEditor(i) {
+  async function openContentEditor(i) {
     const row = rows[i]; if (!row) return;
     $('editdlg').dataset.index = i;
     $('dlgTitle').textContent = pick(row, TITLE_KEYS) || '(untitled)';
@@ -217,15 +217,40 @@ export function adminHtml() {
     $('dlgSave').dataset.mode = 'content';
     $('dlgSave').dataset.slug = pick(row, ['slug', 'Slug']) || '';
     $('dlgSave').hidden = false;
+    // Activation rows: the Category field MUST be one of the real portfolio
+    // categories (free-typing a typo breaks the category feed). Load the
+    // category list from D1 and render a dropdown instead of a text input.
+    let categoryNames = null;
+    if (current === 'activation') {
+      try {
+        const cats = await call('/api/db/content?section=category');
+        if (cats.ok) categoryNames = cats.rows.map((r) => r.Category).filter(Boolean);
+      } catch { /* fall through to plain text field */ }
+    }
     Object.entries(row).forEach(([key, value]) => {
       if (typeof value === 'object' && value !== null) return; // arrays (tags etc.) edited via full-row JSON later if needed
+      if (key === 'rowId' || key === 'order_index') return; // internals, never editable
       const v = value === null || value === undefined ? '' : String(value);
       const field = document.createElement('div');
       const long = v.length > 90;
       field.className = 'field' + (long ? ' wide' : '');
       const label = document.createElement('label'); label.textContent = FIELD_LABELS[key] || key; field.appendChild(label);
-      const input = long ? document.createElement('textarea') : document.createElement('input');
-      input.value = v;
+      let input;
+      if (key === 'Category' && categoryNames && categoryNames.length) {
+        input = document.createElement('select');
+        const blank = document.createElement('option'); blank.value = ''; blank.textContent = v ? '' : '— select a category —'; input.appendChild(blank);
+        // keep the current value selectable even if the categories list lacks it
+        const names = categoryNames.includes(v) ? categoryNames : [v, ...categoryNames];
+        names.forEach((name) => {
+          const opt = document.createElement('option'); opt.value = name; opt.textContent = name;
+          if (name === v) opt.selected = true;
+          input.appendChild(opt);
+        });
+        if (!v) input.required = true;
+      } else {
+        input = long ? document.createElement('textarea') : document.createElement('input');
+        input.value = v;
+      }
       input.dataset.contentfield = key;
       field.appendChild(input);
       wrap.appendChild(field);

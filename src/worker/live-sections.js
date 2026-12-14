@@ -15,7 +15,7 @@
 import { readSnapshot } from './d1-snapshots.js';
 import { listContentRows } from './d1-content.js';
 
-const SECTION_TO_DB = { Brand: 'brand', Artist: 'artist', Playbook: 'playbook', Influencer: 'influencer', category: 'category', activation: 'activation' };
+const SECTION_TO_DB = { Brand: 'brand', Artist: 'artist', Playbook: 'playbook', Influencer: 'influencer', Category: 'category', Activation: 'activation', portfolio: 'activation' };
 
 function esc(value) {
   return String(value ?? '')
@@ -29,14 +29,26 @@ function esc(value) {
 async function readSectionSnapshot(env, section) {
   // D1 content_items is the live master (admin Save writes it). The
   // `snapshots` projection is the fallback when the content table is empty.
-  const dbSection = SECTION_TO_DB[section];
-  if (dbSection) {
-    const listing = await listContentRows(env, dbSection);
-    if (listing.ok && listing.rows.length > 0) {
-      return { [section]: listing.rows };
+  // 'portfolio' is a COMPOSITE of the category + activation content tables.
+  if (section === 'portfolio') {
+    const [cats, acts] = await Promise.all([
+      listContentRows(env, 'category'),
+      listContentRows(env, 'activation'),
+    ]);
+    if (cats.ok && cats.rows.length > 0 && acts.ok && acts.rows.length > 0) {
+      return { Category: cats.rows, Activation: acts.rows };
+    }
+    // empty content table → snapshot fallback below
+  } else {
+    const dbSection = SECTION_TO_DB[section];
+    if (dbSection) {
+      const listing = await listContentRows(env, dbSection);
+      if (listing.ok && listing.rows.length > 0) {
+        return { [section]: listing.rows };
+      }
     }
   }
-  const parsed = await readSnapshot(env, dbSection === 'category' || dbSection === 'activation' ? 'portfolio' : 'collaboration');
+  const parsed = await readSnapshot(env, section === 'portfolio' || SECTION_TO_DB[section] === 'category' || SECTION_TO_DB[section] === 'activation' ? 'portfolio' : 'collaboration');
   if (!parsed) throw new Error(`no snapshot for ${section}`);
   return parsed;
 }
@@ -105,6 +117,8 @@ function influencerRowHtml(entry, sheetName) {
   return `<article
         class="influencer-row group block border-b brutalist-border hover:bg-white transition-none"
         data-category="${esc(entry.category || sheetName)}"
+        data-niche="${esc(entry.niche || '')}"
+        data-tier="${esc(entry.tier || '')}"
       >
         <div class="grid grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 md:px-8 py-6 md:py-8 items-center group-hover:text-black transition-none uppercase gap-4 lg:gap-0">
           <div class="lg:col-span-5">
@@ -348,6 +362,26 @@ export async function renderActivationDetail(env, staticHtml, slug) {  let entry
       /(href=")[^"]*("[^>]*>\s*<span class="group-hover:translate-x-1)/,
       (_m, open, close) => `${open}${esc(fields.pres)}${close}`,
     );
+  }
+
+  // Cover image (ImageURL column): the template always emits the cover
+  // <section> (hidden when the build row had no image). Swap src + reveal,
+  // or hide entirely when the live row lost its image. Cost stays internal —
+  // never rendered on public pages.
+  const coverRe = /(<section class="[^"]*"[^>]*data-cover[^>]*>\s*<img src="?)[^" >]*("?[^>]*>)/;
+  const coverMatch = coverRe.exec(staticHtml);
+  if (coverMatch) {
+    const imgUrl = String(entry.ImageURL ?? '').trim();
+    const hasImg = Boolean(imgUrl && /^https?:\/\//i.test(imgUrl));
+    staticHtml = staticHtml.slice(0, coverMatch.index)
+      + coverMatch[1] + (hasImg ? esc(imgUrl) : 'https://example.com/placeholder') + coverMatch[2]
+      + staticHtml.slice(coverMatch.index + coverMatch[0].length);
+    const openTagRe = /(<section class="border-b brutalist-border" data-cover)( style="display:none")?/;
+    const openMatch = openTagRe.exec(staticHtml);
+    if (openMatch) {
+      const openTag = hasImg ? openMatch[1] : openMatch[1] + ' style="display:none"';
+      staticHtml = staticHtml.slice(0, openMatch.index) + openTag + staticHtml.slice(openMatch.index + openMatch[0].length);
+    }
   }
 
   return htmlResponse(staticHtml);
