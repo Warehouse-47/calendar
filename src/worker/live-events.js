@@ -278,8 +278,12 @@ export function applyLiveFields(html, event, r2Base) {
     out = out.replace(pattern, (_m, open) => `${open}${esc(value)}</span>`);
   }
 
-  // Title: prefer live-title span (marker inside the h1), keep transition name.
-  out = out.replace(/(<span id="live-title">)[\s\S]*?(<\/span>)/, (_m, open) => `${open}${esc(event.title)}</span>`);
+  // Title (and other id-anchored markers): the built span carries extra Astro
+  // attributes AFTER the id (`<span id="live-title" data-astro-cid-…>`), so the
+  // anchored pattern must tolerate arbitrary attributes — an exact `id="…">`
+  // match never fires and the title stays build-time (the "detail page shows
+  // old values" bug). [^>]* tolerates any attribute order.
+  out = out.replace(/(<span id="live-title"[^>]*>)[\s\S]*?(<\/span>)/, (_m, open) => `${open}${esc(event.title)}</span>`);
 
   // Interest button datasets: the modal script submits these attributes, so a
   // stale build-time date/location would prefill the lead with old values.
