@@ -18,7 +18,7 @@
     "_normalized": {
       "dateStatus": "Confirmed",
       "cleanType": "Music Festival - Global IP",
-      "scaleTier": "Mass Culturual",
+      "scaleTier": "Mass Cultural",
       "city": "Mumbai",
       "country": "India",
       "venue": "TBD"
@@ -68,7 +68,7 @@
     "_normalized": {
       "dateStatus": "Confirmed",
       "cleanType": "Music Festival - Global IP",
-      "scaleTier": "Mass Culturual",
+      "scaleTier": "Mass Cultural",
       "city": "Mumbai",
       "country": "India",
       "venue": "TBD"
@@ -93,7 +93,7 @@
     "_normalized": {
       "dateStatus": "Confirmed",
       "cleanType": "Music Festival - Global IP",
-      "scaleTier": "Mass Culturual",
+      "scaleTier": "Mass Cultural",
       "city": "Location TBA",
       "country": "",
       "venue": "TBD"
@@ -279,8 +279,8 @@
     "title": "Farm Is Table - MICE",
     "category": "Culinary Experience",
     "status": "open",
-    "dateDisplay": "September",
-    "dateUpper": "SEPTEMBER",
+    "dateDisplay": "December 2026",
+    "dateUpper": "DECEMBER 2026",
     "locationDisplay": "Castle Oodeypore, Udaipur",
     "locationUpper": "CASTLE OODEYPORE, UDAIPUR",
     "venue": "Castle Oodeypore",

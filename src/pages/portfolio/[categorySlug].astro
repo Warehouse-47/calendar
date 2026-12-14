@@ -22,7 +22,7 @@ const entries = (portfolioData.Activation || []).filter(e => (e.Category || 'Gen
 <Layout title={`${categoryName} | Portfolio`} description={`Activations under ${categoryName}`}>
   <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3">
     <a href="/portfolio" class="mono text-xs opacity-60 hover:opacity-100">[ &lt;- BACK_TO_PORTFOLIO ]</a>
-    <div class="mono text-[10px] opacity-50 uppercase">[ CATEGORY_FEED // {categoryName} ]</div>
+    <div class="mono text-xs opacity-50 uppercase">[ CATEGORY_FEED // {categoryName} ]</div>
   </header>
 
   <section class="border-b brutalist-border px-4 sm:px-6 md:px-8 py-8 md:py-12 uppercase text-center bg-white/5">
@@ -31,7 +31,7 @@ const entries = (portfolioData.Activation || []).filter(e => (e.Category || 'Gen
   </section>
 
   <section class="min-h-screen">
-    <div class="grid grid-cols-12 px-4 sm:px-6 md:px-8 py-4 mono text-[10px] opacity-40 uppercase border-b brutalist-border hidden lg:grid">
+    <div class="grid grid-cols-12 px-4 sm:px-6 md:px-8 py-4 mono text-xs opacity-40 uppercase border-b brutalist-border hidden lg:grid">
       <div class="col-span-4">Activation Identity</div>
       <div class="col-span-2">Location</div>
       <div class="col-span-2">Type</div>

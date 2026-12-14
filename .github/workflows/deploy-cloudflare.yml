@@ -80,6 +80,10 @@ jobs:
           PUBLIC_COLLABORATION_SHEET_URL: ${{ secrets.PUBLIC_COLLABORATION_SHEET_URL }}
           PUBLIC_PORTFOLIO_SHEET_URL: ${{ secrets.PUBLIC_PORTFOLIO_SHEET_URL }}
           D1_REST_TOKEN: ${{ secrets.D1_REST_TOKEN }}
+          # Build-time D1-as-master: events.js requires BOTH the REST base and
+          # the token. Without D1_REST_BASE the D1 source silently disables and
+          # the build falls back to the sheet (stale vs the live D1 render).
+          D1_REST_BASE: ${{ secrets.D1_REST_BASE }}
         run: npm run build
 
       - name: Fail build on warnings

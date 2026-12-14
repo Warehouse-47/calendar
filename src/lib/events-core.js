@@ -124,11 +124,20 @@ function normalizeVenue(venueValue) {
   return venue;
 }
 
+/** Known misspellings in the sheet's Audience Scale column → canonical tier.
+ * Runs at the shared normalization choke-point so sheet, D1 and generated-JSON
+ * paths all heal the same typo instead of multiplying filter options. */
+function normalizeScale(scaleValue) {
+  const scale = text(scaleValue);
+  if (!scale) return scale;
+  return scale.replace(/\bCULTURUAL\b/i, 'Cultural');
+}
+
 function buildNormalizedFields({ date, type, scale, location, venue, remark }) {
   return {
     dateStatus: normalizeDateStatus(date, remark),
     cleanType: textOrFallback(type, 'Uncategorized'),
-    scaleTier: textOrFallback(scale, 'Scale TBA'),
+    scaleTier: textOrFallback(normalizeScale(scale), 'Scale TBA'),
     city: normalizeCity(location),
     country: normalizeCountry(location),
     venue: normalizeVenue(venue),

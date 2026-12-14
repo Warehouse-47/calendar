@@ -112,7 +112,7 @@ function buildEventsContainer(events) {
     parts.push(`<div class="lifecycle-section" data-lifecycle-section="${esc(section.key)}">
                     <div class="lifecycle-divider flex items-center gap-4 px-4 sm:px-6 md:px-8 py-5 border-b brutalist-border bg-white/[0.03] sticky top-0 z-10 uppercase">
                         <span class="mono text-xs tracking-[0.3em] uppercase">${esc(section.label)}</span>
-                        <span class="mono text-[10px] opacity-40 tracking-[0.2em]">${list.length} RECORDS</span>
+                        <span class="mono text-xs opacity-40 tracking-[0.2em]">${list.length} RECORDS</span>
                         <span class="flex-1 border-t brutalist-border opacity-40" aria-hidden="true"></span>
                     </div>`);
     parts.push(list.map((e) => homepageRow(e, section.key)).join('\n'));
@@ -281,6 +281,12 @@ export function applyLiveFields(html, event, r2Base) {
   // Title: prefer live-title span (marker inside the h1), keep transition name.
   out = out.replace(/(<span id="live-title">)[\s\S]*?(<\/span>)/, (_m, open) => `${open}${esc(event.title)}</span>`);
 
+  // Interest button datasets: the modal script submits these attributes, so a
+  // stale build-time date/location would prefill the lead with old values.
+  out = out.replace(/(data-event-title=")[^"]*(")/, (_m, open, close) => `${open}${esc(event.title)}${close}`);
+  out = out.replace(/(data-event-date=")[^"]*(")/, (_m, open, close) => `${open}${esc(event.dateDisplay ?? '')}${close}`);
+  out = out.replace(/(data-event-location=")[^"]*(")/, (_m, open, close) => `${open}${esc(event.locationDisplay ?? '')}${close}`);
+
   // Flyer link: swap href (or leave absent when the built page never had one —
   // adding/removing the whole button needs a container marker, not worth the
   // template cost; a stale-but-present deck link beats a missing page).
@@ -368,7 +374,7 @@ export function buildAdHocDetailHtml(event, shell, r2Base) {
       <div class="mt-6 flex flex-wrap items-center gap-3">
         <button type="button" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black" data-open-interest-modal data-event-title="${esc(event.title)}" data-event-date="${esc(event.dateDisplay)}" data-event-location="${esc(event.locationDisplay)}" data-submit-endpoint="${esc(interestEndpoint)}">Register Interest</button>
       </div>
-      <p class="mono text-[10px] uppercase opacity-55 mt-3">[ Interest options: Attend or Associate ]</p>
+      <p class="mono text-xs uppercase opacity-55 mt-3">[ Interest options: Attend or Associate ]</p>
       <p class="mt-4 opacity-40">[ LIVE FROM D1 ]</p>
     </div>
   </section>`;

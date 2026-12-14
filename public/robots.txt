@@ -1,4 +1,6 @@
 User-agent: *
+Disallow: /admin
+Disallow: /api/
 Allow: /
 
 # Keep LLM crawler access open for brand/event discovery.

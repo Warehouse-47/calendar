@@ -69,7 +69,7 @@ const homepageStructuredData = [
 >
     <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col md:flex-row md:justify-between md:items-end gap-4">
         <h1 class="text-[clamp(2rem,10vw,3.75rem)] font-black tracking-tighter uppercase">Warehouse47</h1>
-        <div class="text-left md:text-right mono text-[10px] opacity-50 tracking-[0.2em] uppercase">
+        <div class="text-left md:text-right mono text-xs opacity-50 tracking-[0.2em] uppercase">
             [ STATUS: ACTIVE ]
         </div>
     </header>
@@ -135,19 +135,19 @@ const homepageStructuredData = [
     <section class="border-b brutalist-border bg-white/5 px-4 sm:px-6 md:px-8 py-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3" role="navigation" aria-label="Site destinations">
             <a href="/seeding" class="dest-button group" data-dest="seeding">
-                <span class="mono text-[10px] opacity-60 tracking-[0.18em] uppercase">// 01 · Source</span>
+                <span class="mono text-xs opacity-60 tracking-[0.18em] uppercase">// 01 · Source</span>
                 <span class="text-xl md:text-2xl font-black tracking-tighter uppercase">Seeding</span>
-                <span class="mono text-[10px] opacity-50 tracking-[0.08em] uppercase">// Creator sourcing + amplification</span>
+                <span class="mono text-xs opacity-50 tracking-[0.08em] uppercase">// Creator sourcing + amplification</span>
             </a>
             <a href="/portfolio" class="dest-button group" data-dest="portfolio">
-                <span class="mono text-[10px] opacity-60 tracking-[0.18em] uppercase">// 02 · Proof</span>
+                <span class="mono text-xs opacity-60 tracking-[0.18em] uppercase">// 02 · Proof</span>
                 <span class="text-xl md:text-2xl font-black tracking-tighter uppercase">Portfolio</span>
-                <span class="mono text-[10px] opacity-50 tracking-[0.08em] uppercase">// Execution reviews + results</span>
+                <span class="mono text-xs opacity-50 tracking-[0.08em] uppercase">// Execution reviews + results</span>
             </a>
             <a href="/best-practices" class="dest-button group" data-dest="best-practices">
-                <span class="mono text-[10px] opacity-60 tracking-[0.18em] uppercase">// 03 · Framework</span>
+                <span class="mono text-xs opacity-60 tracking-[0.18em] uppercase">// 03 · Framework</span>
                 <span class="text-xl md:text-2xl font-black tracking-tighter uppercase">Best Practices</span>
-                <span class="mono text-[10px] opacity-50 tracking-[0.08em] uppercase">// Case studies + tactics</span>
+                <span class="mono text-xs opacity-50 tracking-[0.08em] uppercase">// Case studies + tactics</span>
             </a>
         </div>
     </section>
@@ -167,7 +167,7 @@ const homepageStructuredData = [
                 <div class="lifecycle-section" data-lifecycle-section={section.key}>
                     <div class="lifecycle-divider flex items-center gap-4 px-4 sm:px-6 md:px-8 py-5 border-b brutalist-border bg-white/[0.03] sticky top-0 z-10 uppercase">
                         <span class="mono text-xs tracking-[0.3em] uppercase">{section.label}</span>
-                        <span class="mono text-[10px] opacity-40 tracking-[0.2em]">{sections[section.key].length} RECORDS</span>
+                        <span class="mono text-xs opacity-40 tracking-[0.2em]">{sections[section.key].length} RECORDS</span>
                         <span class="flex-1 border-t brutalist-border opacity-40" aria-hidden="true"></span>
                     </div>
                     {sections[section.key].map((event: EventViewModel) => (
