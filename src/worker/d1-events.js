@@ -240,6 +240,9 @@ export async function updateEvent(env, slug, fields) {
         return { ok: false, error: `Slug "${target}" is already used by another event.`, status: 409 };
       }
       if (sets.length > 0) {
+        // The WHERE-slug placeholder was counted by `param` but never pushed —
+        // push it or D1 rejects with "wrong number of parameter bindings".
+        binds.push(String(slug ?? ''));
         const resultPlain = await env.DB.prepare(`UPDATE events SET ${sets.join(', ')} WHERE slug = ?${param}`)
           .bind(...binds)
           .run();
@@ -259,6 +262,8 @@ export async function updateEvent(env, slug, fields) {
       return { ok: true, renamed: true, slug: target, updated: renamed ? ['slug'] : [] };
     }
 
+    // Push the WHERE-slug bind (its placeholder was counted by `param` above).
+    binds.push(String(slug ?? ''));
     const result = await env.DB.prepare(`UPDATE events SET ${sets.join(', ')} WHERE slug = ?${param}`)
       .bind(...binds)
       .run();
