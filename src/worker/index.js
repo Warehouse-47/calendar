@@ -25,7 +25,7 @@ import { parseCsvRows } from '../lib/csv.js';
 import { adminHtml } from './admin-html.js';
 import { mirrorSnapshots, readSnapshot as readSnapshotSection } from './d1-snapshots.js';
 import { renderHomepage, renderEventDetail } from './live-events.js';
-import { renderCollaborationPage, renderPortfolioIndex, renderPortfolioCategory, renderActivationDetail } from './live-sections.js';
+import { renderCollaborationPage, renderPortfolioIndex, renderPortfolioCategory, renderActivationDetail, renderBestPractices } from './live-sections.js';
 import { renderSitemap } from './live-sitemap.js';
 import {
   listEventRows,
@@ -373,7 +373,7 @@ export default {
     // --- LIVE D1 rendering for the collaboration + portfolio pages (owner
     // model 2026-12-14: every section delivers from D1; publish only refreshes
     // the snapshot — no GitHub/build needed for content to go live).
-    if (request.method === 'GET' && env.DB && /^\/(collaboration|portfolio)(\/|$)/.test(path)) {
+    if (request.method === 'GET' && env.DB && /^\/(collaboration|portfolio|best-practices)(\/|$)/.test(path)) {
       // Workers Response bodies are single-use: fetch the built page once and
       // pass its HTML string to the renderer; a null render = serve the
       // untouched static asset via a FRESH fetch.
@@ -396,6 +396,9 @@ export default {
       };
       try {
         const cleaned = path.replace(/\/$/, '') || path;
+        if (cleaned === '/best-practices') {
+          return await renderedFromStatic('/best-practices/', (html) => renderBestPractices(env, html));
+        }
         if (cleaned === '/collaboration/brands' || cleaned === '/collaboration/artists' || cleaned === '/collaboration/influencers') {
           const sub = cleaned.split('/')[2];
           const sectionName = sub === 'brands' ? 'Brand' : sub === 'artists' ? 'Artist' : 'Influencer';
@@ -606,15 +609,59 @@ export default {
       }
     }
 
-    if (request.method === 'POST' && path === '/api/publish') {
+    if (request.method === 'POST' && path === '/api/save') {
+      // OWNER MODEL (2026-12-14): Save = live. Rebuild the canonical JSON for
+      // each section from its master (D1 events / live sheets for collab +
+      // portfolio) and mirror it straight into D1 — the live renderers pick it
+      // up on the visitor's next refresh. NO GitHub, NO build.
       try {
         const body = await request.json().catch(() => ({}));
         const wants = Array.isArray(body?.sections) && body.sections.length > 0 ? body.sections : ['events', 'collaboration', 'portfolio'];
         const fileMap = new Map();
 
         if (wants.includes('events')) {
-          // D1 IS THE MASTER for events now: build the generated JSON from the
-          // DB (with the exact same normalize pipeline the sheet path used).
+          const listing = await listEventRows(env);
+          if (listing.ok && listing.rows.length > 0) {
+            const events = normalizeEvents(listing.rows.map(rowToEvent).filter((row) => row['title']));
+            fileMap.set('src/data/events.generated.json', `${JSON.stringify(events, null, 2)}\n`);
+          } else {
+            const { rows } = await buildSectionRows(env, 'event');
+            fileMap.set('src/data/events.generated.json', `${JSON.stringify(rows, null, 2)}\n`);
+          }
+        }
+        if (wants.includes('collaboration')) {
+          const output = {};
+          for (const name of COLLABORATION_SECTIONS) {
+            const csvText = await fetchSectionCsv(env, name.toLowerCase());
+            output[name] = normalizeCollaborationRows(parseSheetCsv(csvText), name);
+          }
+          fileMap.set('src/data/collaboration.generated.json', `${JSON.stringify(output, null, 2)}\n`);
+        }
+        if (wants.includes('portfolio')) {
+          const { output, warnings } = await buildPortfolioOutput(`https://docs.google.com/spreadsheets/d/${sheetId(env, 'activation')}/edit`);
+          fileMap.set('src/data/portfolio.generated.json', `${JSON.stringify(output, null, 2)}\n`);
+          if (warnings.length) {
+            // surface but don't fail the save
+            return json({ ok: true, mirrored: (await mirrorSnapshots(env, fileMap)).mirrored, warnings });
+          }
+        }
+
+        const mirrored = (await mirrorSnapshots(env, fileMap)).mirrored;
+        return json({ ok: true, mirrored, note: 'Saved to D1 — live on the site immediately. GitHub archive is a separate action.' });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 502);
+      }
+    }
+
+    if (request.method === 'POST' && path === '/api/archive') {
+      // OPTIONAL backup/sync-archive action: commit the same JSON to GitHub
+      // (repo archive + deploy pipeline). Explicitly separate from going live.
+      try {
+        const body = await request.json().catch(() => ({}));
+        const wants = Array.isArray(body?.sections) && body.sections.length > 0 ? body.sections : ['events', 'collaboration', 'portfolio'];
+        const fileMap = new Map();
+
+        if (wants.includes('events')) {
           const listing = await listEventRows(env);
           if (listing.ok && listing.rows.length > 0) {
             const events = normalizeEvents(listing.rows.map(rowToEvent).filter((row) => row['title']));
@@ -644,11 +691,8 @@ export default {
 
         const result = await publishToRepo(env, fileMap);
         if (result.ok) {
-          // Mirror the same JSON into D1 as the site's fast, same-origin backup.
           result.mirrored = (await mirrorSnapshots(env, fileMap)).mirrored;
         } else if (String(env.DRY_RUN ?? '1') !== '1') {
-          // Publish failed but data is valid — mirror anyway so the live
-          // renderers deliver the fresh content without waiting for GitHub.
           result.mirrored = (await mirrorSnapshots(env, fileMap)).mirrored;
           result.note = 'GitHub commit failed; D1 mirrors refreshed (live site updated).';
         }

@@ -78,7 +78,8 @@ export function adminHtml() {
     <button id="load">Load Latest</button>
     <button id="addEvent" class="ghost" hidden>+ New Event</button>
     <button id="validate" class="ghost">Validate</button>
-    <button id="publish" class="ghost">Publish → Site</button>
+    <button id="save">Save — Update Live</button>
+    <button id="archive" class="ghost">Backup / Sync Archive</button>
     <span class="muted" id="count"></span>
   </div>
   <div id="status"></div>
@@ -245,7 +246,7 @@ export function adminHtml() {
       const resp = await fetch('/api/media?slug=' + encodeURIComponent(slug) + '&filename=' + encodeURIComponent(file.name) + '&kind=events', { method:'POST', headers: { authorization:'Bearer ' + token(), 'content-type': file.type }, body: file });
       const data = await resp.json().catch(() => ({ ok:false, error:'Bad response (HTTP ' + resp.status + ')' }));
       if (!data.ok) { statusEl.innerHTML = '<span class="err">✗ ' + escHtml(data.error || 'Upload failed') + '</span>'; return; }
-      statusEl.innerHTML = '<span class="ok">✓ Stored in R2 and linked to this event (key: ' + escHtml(data.key) + '). Live on the site within seconds — publish only refreshes the static snapshot.</span>';
+      statusEl.innerHTML = '<span class="ok">✓ Stored in R2 and linked to this event (key: ' + escHtml(data.key) + '). Live on the site within seconds.</span>';
     } catch (e) {
       statusEl.innerHTML = '<span class="err">✗ ' + e.message + '</span>';
     }
@@ -253,9 +254,9 @@ export function adminHtml() {
 
   async function deleteDbEvent(i) {
     const row = rows[i]; if (!row || !row.slug) return;
-    if (!confirm('Hide "' + (row.title || row.slug) + '" from the site? It stays in D1 and can be restored — Publish applies the change.')) return;
+    if (!confirm('Hide "' + (row.title || row.slug) + '" from the site? It stays in D1 and can be restored — the change is live immediately.')) return;
     const res = await call('/api/db/events/' + encodeURIComponent(row.slug), { method:'DELETE' });
-      if (res.ok) { status('✓ Hidden. Publish refreshes the static snapshot; the live site updates within seconds.', 'ok'); loadLatest(); }
+      if (res.ok) { status('✓ Hidden. The live site updates within seconds.', 'ok'); loadLatest(); }
     else status('✗ ' + (res.error || 'Delete failed'), 'err');
   }
 
@@ -294,7 +295,7 @@ export function adminHtml() {
       $('dlgSave').disabled = true; status('Saving to D1…');
       const res = await call('/api/db/events/' + encodeURIComponent($('dlgSave').dataset.slug), { method:'PATCH', body: JSON.stringify(updates) });
       $('dlgSave').disabled = false;
-      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1 — live on the site within seconds. Publish only refreshes the static snapshot + sitemap.', 'ok'); loadLatest(); }
+      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1 — live on the site within seconds.', 'ok'); loadLatest(); }
       else status('✗ ' + (res.error || 'Save failed'), 'err');
       return;
     }
@@ -320,7 +321,7 @@ export function adminHtml() {
     if (!title || !title.trim()) return;
     status('Creating event in D1…');
     const res = await call('/api/db/events', { method:'POST', body: JSON.stringify({ title: title.trim() }) });
-    if (res.ok) { status('✓ Created "' + title.trim() + '" (slug: ' + res.slug + '). Publish → Site when ready.', 'ok'); loadLatest(); }
+    if (res.ok) { status('✓ Created "' + title.trim() + '" (slug: ' + res.slug + '). Live on the site in seconds.', 'ok'); loadLatest(); }
     else status('✗ ' + (res.error || 'Create failed'), 'err');
   };
 
@@ -344,7 +345,7 @@ export function adminHtml() {
         else { status('✗ ' + (res.error || 'Reorder failed'), 'err'); loadLatest(); }
         return;
       }
-      status('Order changed locally. Order lives in sheet column "Order" — publish after saving via popups (sequencing write-back lands with sheet creds).', 'warn');
+      status('Order changed locally. Order lives in sheet column "Order" — event sequencing saves to D1 directly for the Events tab; other tabs need sheet creds.', 'warn');
     });
   }
 
@@ -381,14 +382,24 @@ export function adminHtml() {
     showWarnings(res.warnings);
   };
 
-  $('publish').onclick = async () => {
-    if (!confirm('Publish writes the generated JSON to GitHub and deploys the site. Continue?')) return;
-    $('publish').disabled = true; status('Publishing…');
-    const res = await call('/api/publish', { method:'POST', body: JSON.stringify({ sections: ['events','collaboration','portfolio'] }) });
-    $('publish').disabled = false;
+  $('save').onclick = async () => {
+    // SAVE = LIVE: mirror current section data into D1. The live renderers
+    // deliver it to the site on the visitor's next refresh. No GitHub, no build.
+    $('save').disabled = true; status('Saving — updating live data…');
+    const res = await call('/api/save', { method:'POST', body: JSON.stringify({ sections: ['events','collaboration','portfolio'] }) });
+    $('save').disabled = false;
+    if (res.ok) status('✓ Saved — live on the site now. (' + (res.mirrored||[]).join(', ') + ')' + (res.warnings && res.warnings.length ? ' · warnings present, see Validate.' : ''), 'ok');
+    else status('✗ ' + (res.error || 'Save failed'), 'err');
+  };
+
+  $('archive').onclick = async () => {
+    if (!confirm('Backup / Sync Archive commits the generated JSON to GitHub (repo archive + deploy pipeline). The live site does NOT depend on this. Continue?')) return;
+    $('archive').disabled = true; status('Archiving to GitHub…');
+    const res = await call('/api/archive', { method:'POST', body: JSON.stringify({ sections: ['events','collaboration','portfolio'] }) });
+    $('archive').disabled = false;
     if (res.ok && res.dryRun) status('✓ DRY RUN — would write: ' + (res.wouldWrite||[]).join(', '), 'ok');
-    else if (res.ok) status('✓ published: ' + (res.committed||[]).join(', ') + (res.dispatched ? ' · deploy dispatched' : res.warning ? ' · ' + res.warning : ''), 'ok');
-    else status('✗ ' + (res.error || 'Publish failed'), 'err');
+    else if (res.ok) status('✓ archived: ' + (res.committed||[]).join(', ') + (res.dispatched ? ' · deploy dispatched' : res.warning ? ' · ' + res.warning : ''), 'ok');
+    else status('✗ ' + (res.error || 'Archive failed') + (res.note ? ' · ' + res.note : ''), 'err');
   };
 
   (async () => {

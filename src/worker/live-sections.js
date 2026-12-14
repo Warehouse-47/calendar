@@ -273,8 +273,7 @@ export async function renderPortfolioCategory(env, staticHtml, categoryName) {
   return htmlResponse(staticHtml);
 }
 
-export async function renderActivationDetail(env, staticHtml, slug) {
-  let entry;
+export async function renderActivationDetail(env, staticHtml, slug) {  let entry;
   try {
     const snapshot = await readSectionSnapshot(env, 'portfolio');
     entry = (snapshot?.Activation ?? []).find((e) => e.slug === slug);
@@ -335,5 +334,52 @@ export async function renderActivationDetail(env, staticHtml, slug) {
     );
   }
 
+  return htmlResponse(staticHtml);
+}
+
+// --- Best Practices ------------------------------------------------------------
+// Snapshot: collaboration JSON's Playbook array (same rows the built page
+// consumed from the generated file at build time).
+function playbookCardHtml(entry) {
+  const deckBtn = entry.primaryLink
+    ? `<a href="${esc(entry.primaryLink)}" target="_blank" rel="noreferrer" class="w-full inline-flex items-center justify-center border brutalist-border px-5 py-3 mono text-xs uppercase hover:bg-white hover:text-black transition-colors">Open Deck</a>`
+    : `<button disabled class="w-full inline-flex items-center justify-center border border-dashed border-white/30 px-5 py-3 mono text-xs uppercase opacity-50 cursor-not-allowed">Compiling...</button>`;
+  return `<article class="w-full md:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] border brutalist-border bg-[#050505] p-6 flex flex-col hover:bg-white/5 transition-colors">
+          <div class="flex justify-between items-start mb-6 border-b brutalist-border/30 pb-4">
+            <p class="mono text-xs uppercase opacity-55 tracking-widest">
+              [ ${esc(entry.status || 'LIVE')} ]
+            </p>
+            <div class="text-right">
+              <p class="text-3xl font-black leading-none">${esc(String(entry.executionCount ?? '0').padStart(2, '0'))}</p>
+              <p class="mono text-xs uppercase opacity-50 mt-1 tracking-widest">Executions</p>
+            </div>
+          </div>
+
+          <div class="flex-grow">
+            <h2 class="text-2xl font-black tracking-tight uppercase mb-3">${esc(entry.title)}</h2>
+            <p class="mono text-xs uppercase opacity-70 leading-relaxed">
+              ${esc(entry.summary || 'Context pending.')}
+            </p>
+          </div>
+
+          <div class="mt-8 pt-4">
+            ${deckBtn}
+          </div>
+        </article>`;
+}
+
+export async function renderBestPractices(env, staticHtml) {
+  let playbookEntries;
+  try {
+    const snapshot = await readSectionSnapshot(env, 'collaboration');
+    playbookEntries = snapshot?.Playbook ?? [];
+    if (playbookEntries.length === 0) throw new Error('empty');
+  } catch {
+    return null;
+  }
+  const cards = playbookEntries.map(playbookCardHtml).join('\n      ');
+  const wrap = /(<div class="flex flex-wrap justify-center gap-6 max-w-7xl mx-auto">)[\s\S]*?(<\/div>\s*<\/section>)/;
+  if (!wrap.test(staticHtml)) return null;
+  staticHtml = staticHtml.replace(wrap, (_m, open) => `${open}\n      ${cards}\n    ${'</div>'}\n  ${'</section>'}`);
   return htmlResponse(staticHtml);
 }
