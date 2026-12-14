@@ -138,11 +138,13 @@ export function adminHtml() {
     return data;
   }
 
-  const isDbSection = () => current === 'event';
+  const SECTION_TO_DB = { event:'event', brand:'brand', artist:'artist', playbook:'playbook', influencer:'influencer', category:'category', activation:'activation' };
+  const isDbSection = () => current in SECTION_TO_DB; // every tab is D1-backed now
+  const isEventDb = () => current === 'event';
 
   function renderCards() {
     const grid = $('grid'); grid.innerHTML = '';
-    $('addEvent').hidden = !isDbSection();
+    $('addEvent').hidden = !isEventDb();
     $('count').textContent = rows.length ? rows.length + ' items' + (isDbSection() ? ' · from D1 (live master)' : ' · drag ≡ to reorder') : '';
     if (!rows.length) { grid.innerHTML = '<div class="muted">No rows. Load Latest first.</div>'; return; }
     rows.forEach((row, i) => {
@@ -150,7 +152,7 @@ export function adminHtml() {
       const title = pick(row, TITLE_KEYS) || '(untitled)';
       const sub = [pick(row, SUB_KEYS), row._normalized && row._normalized.dateStatus].filter(Boolean).join(' · ');
       const snippet = pick(row, SNIPPET_KEYS);
-      if (isDbSection()) {
+      if (isEventDb()) {
         const flyer = row.eventFlyer || '';
         if (/^https?:/.test(flyer)) {
           const img = document.createElement('img'); img.className = 'thumb'; img.loading = 'lazy'; img.src = flyer; img.onerror = () => img.remove();
@@ -159,6 +161,8 @@ export function adminHtml() {
           const ph = document.createElement('div'); ph.className = 'thumb-placeholder'; ph.textContent = 'NO IMAGE'; card.appendChild(ph);
         }
         const handle = document.createElement('span'); handle.className = 'handle'; handle.title = 'Drag to reorder (saves to D1)'; handle.textContent = '≡'; card.appendChild(handle);
+      } else if (isDbSection()) {
+        card.innerHTML = '<span class="handle" title="Drag to reorder (saves to D1)">≡</span>';
       } else {
         card.innerHTML = '<span class="handle" title="Drag to reorder">≡</span>';
       }
@@ -169,12 +173,19 @@ export function adminHtml() {
       const open = document.createElement('button'); open.textContent = 'Open';
       open.onclick = () => openEditor(i);
       actions.appendChild(open);
-      if (isDbSection()) {
+      if (isEventDb()) {
         const edit = document.createElement('button'); edit.className = 'ghost'; edit.textContent = 'Edit';
         edit.onclick = () => openDbEditor(i);
         actions.appendChild(edit);
         const del = document.createElement('button'); del.className = 'ghost danger'; del.textContent = 'Hide';
         del.onclick = () => deleteDbEvent(i);
+        actions.appendChild(del);
+      } else if (isDbSection()) {
+        const edit = document.createElement('button'); edit.className = 'ghost'; edit.textContent = 'Edit';
+        edit.onclick = () => openContentEditor(i);
+        actions.appendChild(edit);
+        const del = document.createElement('button'); del.className = 'ghost danger'; del.textContent = 'Hide';
+        del.onclick = () => deleteContentRow(i);
         actions.appendChild(del);
       } else if (!readOnly) {
         const edit = document.createElement('button'); edit.className = 'ghost'; edit.textContent = 'Edit';
@@ -185,11 +196,49 @@ export function adminHtml() {
       wireDrag(card);
       grid.appendChild(card);
     });
-    if (isDbSection()) {
+    if (isEventDb()) {
       const hint = document.createElement('div'); hint.className = 'muted'; hint.style.gridColumn = '1/-1';
       hint.textContent = 'Events live in D1 (the site master). Edits appear on the site within seconds via live rendering — no publish needed. Drag cards to set display order (saves immediately).';
       grid.appendChild(hint);
     }
+  }
+
+  // Content-row editor (Brand/Artist/Playbook/Influencer/Category/Activation):
+  // edits every string scalar of the stored row via PATCH /api/db/content.
+  function openContentEditor(i) {
+    const row = rows[i]; if (!row) return;
+    $('editdlg').dataset.index = i;
+    $('dlgTitle').textContent = pick(row, TITLE_KEYS) || '(untitled)';
+    $('dlgSub').textContent = TITLES[current] + ' · D1 MASTER · EDIT';
+    $('dlgSave').textContent = 'Save to D1';
+    const wrap = $('dlgFields'); wrap.innerHTML = '';
+    $('dlgSave').dataset.mode = 'content';
+    $('dlgSave').dataset.slug = pick(row, ['slug', 'Slug']) || '';
+    $('dlgSave').hidden = false;
+    Object.entries(row).forEach(([key, value]) => {
+      if (typeof value === 'object' && value !== null) return; // arrays (tags etc.) edited via full-row JSON later if needed
+      const v = value === null || value === undefined ? '' : String(value);
+      const field = document.createElement('div');
+      const long = v.length > 90;
+      field.className = 'field' + (long ? ' wide' : '');
+      const label = document.createElement('label'); label.textContent = FIELD_LABELS[key] || key; field.appendChild(label);
+      const input = long ? document.createElement('textarea') : document.createElement('input');
+      input.value = v;
+      input.dataset.contentfield = key;
+      field.appendChild(input);
+      wrap.appendChild(field);
+    });
+    $('editdlg').showModal();
+  }
+
+  async function deleteContentRow(i) {
+    const row = rows[i]; if (!row) return;
+    const slug = pick(row, ['slug', 'Slug']);
+    if (!slug) { status('Row has no slug — cannot hide.', 'err'); return; }
+    if (!confirm('Hide "' + (pick(row, TITLE_KEYS) || slug) + '" from the site? It stays in D1 and can be restored.')) return;
+    const res = await call('/api/db/content/' + current + '/' + encodeURIComponent(slug), { method:'DELETE' });
+    if (res.ok) { status('✓ Hidden — the live site updates within seconds.', 'ok'); loadLatest(); }
+    else status('✗ ' + (res.error || 'Delete failed'), 'err');
   }
 
   function openDbEditor(i) {
@@ -299,6 +348,22 @@ export function adminHtml() {
       else status('✗ ' + (res.error || 'Save failed'), 'err');
       return;
     }
+    if ($('dlgSave').dataset.mode === 'content') {
+      const updates = {};
+      document.querySelectorAll('#dlgFields [data-contentfield]').forEach((el) => {
+        const key = el.dataset.contentfield;
+        if (el.value !== String(row[key] ?? '')) updates[key] = el.value;
+      });
+      if (!Object.keys(updates).length) { $('editdlg').close(); return; }
+      $('dlgSave').disabled = true; status('Saving to D1…');
+      const slug = $('dlgSave').dataset.slug;
+      const res = await call('/api/db/content/' + current + '/' + encodeURIComponent(slug), { method:'PATCH', body: JSON.stringify({ fields: updates }) });
+      $('dlgSave').disabled = false;
+      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1 — live on the site within seconds.', 'ok'); loadLatest(); }
+      else status('✗ ' + (res.error || 'Save failed'), 'err');
+      return;
+    }
+    // legacy sheet edit path (sections without D1 rows — rare; sheet fallback)
     const updates = {};
     document.querySelectorAll('#dlgFields [data-field]').forEach((el) => {
       if (el.value !== String(row[el.dataset.field] ?? '')) updates[el.dataset.field] = el.value;
@@ -337,7 +402,7 @@ export function adminHtml() {
       if (Number.isNaN(from) || from === to) return;
       const [moved] = rows.splice(from, 1); rows.splice(to, 0, moved);
       renderCards();
-      if (isDbSection()) {
+      if (isEventDb()) {
         // Persist the new order straight to D1 (order_index per slug).
         status('Saving new order to D1…');
         const res = await call('/api/db/events-reorder', { method: 'POST', body: JSON.stringify({ slugs: rows.map((r) => r.slug) }) });
@@ -345,18 +410,30 @@ export function adminHtml() {
         else { status('✗ ' + (res.error || 'Reorder failed'), 'err'); loadLatest(); }
         return;
       }
-      status('Order changed locally. Order lives in sheet column "Order" — event sequencing saves to D1 directly for the Events tab; other tabs need sheet creds.', 'warn');
+      if (isDbSection()) {
+        status('Saving new order to D1…');
+        const res = await call('/api/db/content-reorder', { method: 'POST', body: JSON.stringify({ section: current, slugs: rows.map((r) => pick(r, ['slug', 'Slug', 'rowId'])) }) });
+        if (res.ok) status('✓ Order saved — live list updates on the site within seconds.', 'ok');
+        else { status('✗ ' + (res.error || 'Reorder failed'), 'err'); loadLatest(); }
+        return;
+      }
+      status('Order changed locally only.', 'warn');
     });
   }
 
   async function loadLatest() {
-    $('load').disabled = true; status('Loading ' + TITLES[current] + (isDbSection() ? ' from D1…' : ' from the live sheet…'));
+    $('load').disabled = true; status('Loading ' + TITLES[current] + (isEventDb() ? ' from D1…' : ' from D1 (content master)…'));
     let res;
-    if (isDbSection()) {
+    if (isEventDb()) {
       res = await call('/api/db/events');
       if (res.ok) { rows = res.events; $('load').disabled = false; renderCards(); status('✓ ' + res.count + ' events — D1 master', 'ok'); return; }
       status('D1 load failed (' + (res.error || 'unknown') + ') — falling back to sheet preview.');
       res = await call('/api/preview?section=event');
+    } else if (isDbSection()) {
+      res = await call('/api/db/content?section=' + current);
+      if (res.ok) { rows = res.rows; readOnly = false; $('load').disabled = false; renderCards(); showWarnings(res.warnings); status('✓ ' + res.count + ' items — D1 content master (fully editable)', 'ok'); return; }
+      status('D1 content load failed (' + (res.error || 'unknown') + ') — falling back to sheet preview.');
+      res = await call('/api/preview?section=' + current);
     } else {
       res = await call('/api/preview?section=' + current);
     }

@@ -24,6 +24,7 @@ import { toGoogleSheetCsvUrl } from '../lib/google-sheet-url.js';
 import { parseCsvRows } from '../lib/csv.js';
 import { adminHtml } from './admin-html.js';
 import { mirrorSnapshots, readSnapshot as readSnapshotSection } from './d1-snapshots.js';
+import { listContentRows, getContentRow, createContentRow, updateContentRow, setContentDeleted } from './d1-content.js';
 import { renderHomepage, renderEventDetail } from './live-events.js';
 import { renderCollaborationPage, renderPortfolioIndex, renderPortfolioCategory, renderActivationDetail, renderBestPractices } from './live-sections.js';
 import { renderSitemap } from './live-sitemap.js';
@@ -100,6 +101,15 @@ function parseSheetCsv(csvText) {
 }
 
 async function buildSectionRows(env, sectionKey) {
+  // D1 content_items is the master; the live sheet is the fallback/import
+  // source (owner model 2026-12-14). This keeps Validate/preview honest about
+  // what's actually live.
+  if (sectionKey !== 'event') {
+    const listing = await listContentRows(env, sectionKey);
+    if (listing.ok && listing.rows.length > 0) {
+      return { rows: listing.rows, warnings: [] };
+    }
+  }
   if (sectionKey === 'event') {
     const csvText = await fetchSectionCsv(env, 'event');
     return { rows: normalizeEvents(parseSheetCsv(csvText)), warnings: [] };
@@ -507,6 +517,72 @@ export default {
       }
     }
 
+    // --- D1 content master for collab/portfolio (owner model 2026-12-14) ---
+    const CONTENT_SECTIONS = ['brand', 'artist', 'playbook', 'influencer', 'category', 'activation'];
+    if (request.method === 'GET' && path === '/api/db/content') {
+      const section = url.searchParams.get('section') ?? '';
+      const listing = await listContentRows(env, section, { includeDeleted: url.searchParams.get('deleted') === '1' });
+      if (!listing.ok) return json(listing, 502);
+      return json({ ok: true, section, count: listing.rows.length, rows: listing.rows });
+    }
+
+    if (request.method === 'POST' && path === '/api/db/content') {
+      try {
+        const body = await request.json();
+        const result = await createContentRow(env, body?.section, body?.fields ?? {});
+        return json(result, result.ok ? 201 : (result.status ?? 500));
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400);
+      }
+    }
+
+    if (request.method === 'PATCH' && /^\/api\/db\/content\/.+/.test(path)) {
+      try {
+        // /api/db/content/<section>/<slug>  — merge-patch the row JSON
+        const rest = decodeURIComponent(path.replace('/api/db/content/', ''));
+        const [section, ...slugParts] = rest.split('/');
+        const slug = slugParts.join('/');
+        const body = await request.json();
+        const result = await updateContentRow(env, section, slug, body?.fields ?? body ?? {});
+        return json(result, result.ok ? 200 : (result.status ?? 500));
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400);
+      }
+    }
+
+    if (request.method === 'DELETE' && /^\/api\/db\/content\/.+/.test(path)) {
+      const rest = decodeURIComponent(path.replace('/api/db/content/', ''));
+      const [section, ...slugParts] = rest.split('/');
+      const slug = slugParts.join('/');
+      const result = await setContentDeleted(env, section, slug, url.searchParams.get('restore') === '1' ? false : true);
+      return json(result, result.ok ? 200 : 500);
+    }
+
+    if (request.method === 'POST' && path === '/api/db/content-reorder') {
+      try {
+        const body = await request.json();
+        const section = body?.section;
+        const slugs = Array.isArray(body?.slugs) ? body.slugs : [];
+        if (!section || !slugs.length) return json({ ok: false, error: 'section and slugs are required.' }, 400);
+        const now = new Date().toISOString();
+        for (let i = 0; i < slugs.length; i += 1) {
+          await env.DB.prepare('UPDATE content_items SET order_index = ?1, updated_at = ?2 WHERE section = ?3 AND slug = ?4')
+            .bind(i, now, section, slugs[i])
+            .run();
+        }
+        return json({ ok: true, section, reordered: slugs.length });
+      } catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400);
+      }
+    }
+
+    if (request.method === 'POST' && path === '/api/publish') {
+      // Deprecated alias: forwards to /api/archive semantics. Kept so older
+      // bookmarks/flows don't 404, but the admin UI no longer calls this.
+      const forwarded = new Request(new URL('/api/archive', request.url), { method: 'POST', headers: request.headers, body: await request.text() });
+      return self.fetch(forwarded);
+    }
+
     // --- R2 media uploads ---
 
     if (request.method === 'POST' && path === '/api/media') {
@@ -630,18 +706,38 @@ export default {
           }
         }
         if (wants.includes('collaboration')) {
+          // D1 content_items is the master (admin edits land here); fall back
+          // to the live sheet when the table is empty (fresh installs).
           const output = {};
           for (const name of COLLABORATION_SECTIONS) {
-            const csvText = await fetchSectionCsv(env, name.toLowerCase());
-            output[name] = normalizeCollaborationRows(parseSheetCsv(csvText), name);
+            const dbKey = name.toLowerCase();
+            const listing = await listContentRows(env, dbKey);
+            if (listing.ok && listing.rows.length > 0) {
+              output[name] = listing.rows.map(({ order_index, ...rest }) => rest);
+            } else {
+              const csvText = await fetchSectionCsv(env, dbKey);
+              output[name] = normalizeCollaborationRows(parseSheetCsv(csvText), name);
+            }
           }
           fileMap.set('src/data/collaboration.generated.json', `${JSON.stringify(output, null, 2)}\n`);
         }
         if (wants.includes('portfolio')) {
-          const { output, warnings } = await buildPortfolioOutput(`https://docs.google.com/spreadsheets/d/${sheetId(env, 'activation')}/edit`);
+          // Same D1-first policy for portfolio sections.
+          const catListing = await listContentRows(env, 'category');
+          const actListing = await listContentRows(env, 'activation');
+          let output, warnings = [];
+          if (catListing.ok && catListing.rows.length > 0 && actListing.ok && actListing.rows.length > 0) {
+            output = {
+              Category: catListing.rows.map(({ order_index, ...rest }) => rest),
+              Activation: actListing.rows.map(({ order_index, ...rest }) => rest),
+            };
+          } else {
+            const built = await buildPortfolioOutput(`https://docs.google.com/spreadsheets/d/${sheetId(env, 'activation')}/edit`);
+            output = built.output;
+            warnings = built.warnings;
+          }
           fileMap.set('src/data/portfolio.generated.json', `${JSON.stringify(output, null, 2)}\n`);
           if (warnings.length) {
-            // surface but don't fail the save
             return json({ ok: true, mirrored: (await mirrorSnapshots(env, fileMap)).mirrored, warnings });
           }
         }

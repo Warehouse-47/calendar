@@ -13,6 +13,9 @@
  */
 
 import { readSnapshot } from './d1-snapshots.js';
+import { listContentRows } from './d1-content.js';
+
+const SECTION_TO_DB = { Brand: 'brand', Artist: 'artist', Playbook: 'playbook', Influencer: 'influencer', category: 'category', activation: 'activation' };
 
 function esc(value) {
   return String(value ?? '')
@@ -24,7 +27,16 @@ function esc(value) {
 }
 
 async function readSectionSnapshot(env, section) {
-  const parsed = await readSnapshot(env, section);
+  // D1 content_items is the live master (admin Save writes it). The
+  // `snapshots` projection is the fallback when the content table is empty.
+  const dbSection = SECTION_TO_DB[section];
+  if (dbSection) {
+    const listing = await listContentRows(env, dbSection);
+    if (listing.ok && listing.rows.length > 0) {
+      return { [section]: listing.rows };
+    }
+  }
+  const parsed = await readSnapshot(env, dbSection === 'category' || dbSection === 'activation' ? 'portfolio' : 'collaboration');
   if (!parsed) throw new Error(`no snapshot for ${section}`);
   return parsed;
 }
@@ -128,9 +140,10 @@ function influencerRowHtml(entry, sheetName) {
  * single-use in Workers — the router reads them exactly once).
  */
 export async function renderCollaborationPage(env, staticHtml, sectionName) {
+  let data;
   try {
-    const snapshot = await readSectionSnapshot(env, 'collaboration');
-    var data = (snapshot?.[sectionName] ?? []).filter((row) => row && row.title);
+    const snapshot = await readSectionSnapshot(env, sectionName);
+    data = (snapshot?.[sectionName] ?? []).filter((row) => row && row.title);
     if (data.length === 0) throw new Error('empty rows');
   } catch {
     return null; // D1 hiccup → caller serves the untouched static build
@@ -174,9 +187,12 @@ export async function renderCollaborationPage(env, staticHtml, sectionName) {
 }
 
 function htmlResponse(html) {
+  // NO EDGE CACHE: every response is re-rendered from D1 at request time
+  // (owner: Save = instant). The earlier s-maxage=60 let the edge/dev cache
+  // serve pre-Save pages — the exact "Save didn't update the site" failure.
   return new Response(html, {
     status: 200,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=0, s-maxage=60', 'x-live-d1': '1' },
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-live-d1': '1' },
   });
 }
 
