@@ -181,8 +181,8 @@ const pageStructuredData = [
               </label>
             </div>
           </div>
-          <div class="flex justify-end border-top-divider mt-6 pt-6">
-            <button type="button" class="btn-next border brutalist-border px-6 py-3 mono text-xs uppercase hover:bg-white hover:text-black">
+          <div class="flex flex-col md:flex-row justify-end border-top-divider mt-6 pt-6">
+            <button type="button" class="btn-next border brutalist-border px-6 py-3 mono text-xs uppercase hover:bg-white hover:text-black w-full md:w-auto">
               Next Stage -&gt;
             </button>
           </div>
@@ -492,6 +492,33 @@ const pageStructuredData = [
 
   .seeding-status-error {
     color: #ff8f8f;
+  }
+
+  /* Touch: phone ergonomics — 16px inputs stop iOS focus auto-zoom; the
+     multi-step footer becomes a full-width 46px button. Desktop unchanged. */
+  @media (pointer: coarse) {
+    .seeding-form-grid input,
+    .seeding-form-grid textarea,
+    .seeding-form-grid select {
+      font-size: 16px;
+    }
+
+    .seeding-checkbox-grid label {
+      min-height: 40px;
+      align-items: center;
+    }
+
+    .seeding-checkbox-grid input[type='checkbox'] {
+      width: 1.15rem;
+      height: 1.15rem;
+    }
+
+    /* Step navigation: comfortable full-width taps, no cramped side-by-side */
+    .btn-next,
+    .btn-prev {
+      min-height: 46px;
+      width: 100%;
+    }
   }
 
   .partner-link-row {

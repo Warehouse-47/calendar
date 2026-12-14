@@ -47,6 +47,75 @@
   }
 }
 
+/* ============================================================
+   Mobile / touch ergonomics (phones are the primary client)
+   iOS Safari auto-zooms the page when editing any input with
+   font-size < 16px — every form on the page gets ≥16px inputs
+   on touch devices. Tap targets get the 44px Apple HIG floor.
+   Desktop rendering is untouched (pointer: fine keeps old size).
+   ============================================================ */
+@media (pointer: coarse) {
+  /* Kill the focus zoom: 16px minimum on every editable control */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Comfortable tap targets without breaking compact desktop rows */
+  a[href],
+  button,
+  label[for],
+  summary {
+    min-height: 44px;
+  }
+
+  /* ...but never inflate tiny inline chrome (wordmark chips, badges) */
+  a.mono[href],
+  .type-filter-button,
+  .category-filter-button,
+  .step-indicator {
+    min-height: 0;
+  }
+
+  /* ...except the event-page CTA row, which explicitly opts IN to the big
+     finger targets via .action-button (the a.mono[href] exemption would
+     otherwise out-rank it — this selector must match its specificity). */
+  a.mono[href].action-button {
+    min-height: 48px;
+  }
+
+  /* Filter selects: roomier tap + readable options sheet */
+  select {
+    min-height: 44px;
+  }
+
+  /* Native radio/checkbox glyphs scale up for finger accuracy */
+  input[type='radio'],
+  input[type='checkbox'] {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: 0 0 auto;
+  }
+
+  /* Event-page action buttons: stacked full-width finger targets. Lives here
+     (not scoped CSS) because dynamically-created worker-rendered elements
+     never receive Astro scope attributes. */
+  .action-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .action-button {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
 @layer components {
   .grain-overlay {
     @apply fixed inset-0 pointer-events-none z-[9999] opacity-[0.04];

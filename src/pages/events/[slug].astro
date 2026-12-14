@@ -88,15 +88,15 @@ const eventStructuredData = [
       {eventData.remark && (
         <p class="mono text-xs uppercase mt-8 opacity-70">[ Remark ] <span data-live="remark">{eventData.remark}</span></p>
       )}
-      <div class="mt-8 flex flex-wrap items-center gap-3">
+      <div class="mt-8 flex flex-wrap items-center gap-3 action-row">
         {eventFlyerUrl && (
-          <a href={eventFlyerUrl} target="_blank" rel="noreferrer" data-live="flyer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black">
+          <a href={eventFlyerUrl} target="_blank" rel="noreferrer" data-live="flyer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button">
             Open Presentation Deck
           </a>
         )}
         <button
           type="button"
-          class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black"
+          class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button"
           data-open-interest-modal
           data-live="interest"
           data-event-title={eventData.title}
@@ -791,6 +791,60 @@ const eventStructuredData = [
   .interest-submit-button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  /* Touch: phone ergonomics — 16px inputs (kills iOS focus zoom), 44px tap
+     targets, full-width actions, radio Pills that wrap comfortably. Desktop
+     (pointer: fine) keeps the compact sizes above. */
+  @media (pointer: coarse) {
+    .interest-dialog {
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .interest-dialog__panel {
+      top: auto;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      transform: none;
+      width: 100%;
+      max-width: none;
+      max-height: 88dvh;
+      border-radius: 1.1rem 1.1rem 0 0;
+      padding: 1.2rem 1.05rem calc(1.05rem + env(safe-area-inset-bottom));
+    }
+
+    .interest-dialog[data-mode='attend'] .interest-dialog__panel,
+    .interest-dialog[data-mode='associate'] .interest-dialog__panel {
+      width: 100%;
+      max-width: none;
+      max-height: 88dvh;
+    }
+
+    /* attend-mode 2-col grid collapses to 1 col on phones */
+    .interest-dialog[data-mode='attend'] .interest-field-grid[data-interest-section='attend'],
+    .interest-dialog[data-mode='associate'] .interest-field-grid[data-interest-section='associate'] {
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+    }
+
+    .interest-type-toggle label {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-height: 44px;
+      font-size: 0.8rem;
+    }
+
+    .interest-form__actions button {
+      flex: 1 1 auto;
+      min-height: 46px;
+      font-size: 0.78rem;
+    }
+
+    .interest-dialog__close {
+      width: 2.6rem;
+      height: 2.6rem;
+    }
   }
 
   .hidden {

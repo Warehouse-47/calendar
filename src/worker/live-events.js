@@ -370,9 +370,9 @@ export function buildAdHocDetailHtml(event, shell, r2Base) {
       ${rows.filter(([, v]) => v && String(v).trim() && String(v).trim().toUpperCase() !== 'TBA').map(([label, value]) => `<p><span class="opacity-50">[ ${esc(label)} ]</span> ${esc(value)}</p>`).join('\n')}
       ${event.partnershipCategories ? `<p class="opacity-50">[ RELEVANT BRAND PARTNERSHIP CATEGORIES ]</p><p class="normal-case">${esc(event.partnershipCategories)}</p>` : ''}
       ${event.about ? `<p class="opacity-50 mt-4">[ ABOUT ]</p><p class="normal-case">${esc(event.about)}</p>` : ''}
-      ${flyerUrl ? `<p class="mt-4"><a href="${esc(flyerUrl)}" target="_blank" rel="noreferrer" class="inline-block border border-white px-3 py-2 uppercase hover:bg-white hover:text-black">Open Presentation Deck</a></p>` : ''}
-      <div class="mt-6 flex flex-wrap items-center gap-3">
-        <button type="button" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black" data-open-interest-modal data-event-title="${esc(event.title)}" data-event-date="${esc(event.dateDisplay)}" data-event-location="${esc(event.locationDisplay)}" data-submit-endpoint="${esc(interestEndpoint)}">Register Interest</button>
+      ${flyerUrl ? `<p class="mt-4"><a href="${esc(flyerUrl)}" target="_blank" rel="noreferrer" class="inline-block border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button">Open Presentation Deck</a></p>` : ''}
+      <div class="mt-6 flex flex-wrap items-center gap-3 action-row">
+        <button type="button" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button" data-open-interest-modal data-event-title="${esc(event.title)}" data-event-date="${esc(event.dateDisplay)}" data-event-location="${esc(event.locationDisplay)}" data-submit-endpoint="${esc(interestEndpoint)}">Register Interest</button>
       </div>
       <p class="mono text-xs uppercase opacity-55 mt-3">[ Interest options: Attend or Associate ]</p>
       <p class="mt-4 opacity-40">[ LIVE FROM D1 ]</p>
