@@ -23,8 +23,9 @@ import { buildPortfolioOutput } from '../lib/portfolio-core.js';
 import { toGoogleSheetCsvUrl } from '../lib/google-sheet-url.js';
 import { parseCsvRows } from '../lib/csv.js';
 import { adminHtml } from './admin-html.js';
-import { mirrorSnapshots } from './d1-snapshots.js';
+import { mirrorSnapshots, readSnapshot as readSnapshotSection } from './d1-snapshots.js';
 import { renderHomepage, renderEventDetail } from './live-events.js';
+import { renderCollaborationPage, renderPortfolioIndex, renderPortfolioCategory, renderActivationDetail } from './live-sections.js';
 import { renderSitemap } from './live-sitemap.js';
 import {
   listEventRows,
@@ -369,6 +370,70 @@ export default {
       }
     }
 
+    // --- LIVE D1 rendering for the collaboration + portfolio pages (owner
+    // model 2026-12-14: every section delivers from D1; publish only refreshes
+    // the snapshot — no GitHub/build needed for content to go live).
+    if (request.method === 'GET' && env.DB && /^\/(collaboration|portfolio)(\/|$)/.test(path)) {
+      // Workers Response bodies are single-use: fetch the built page once and
+      // pass its HTML string to the renderer; a null render = serve the
+      // untouched static asset via a FRESH fetch.
+      const renderedFromStatic = async (assetPath, render) => {
+        let staticResponse = await env.ASSETS.fetch(new Request(new URL(assetPath, url.origin)));
+        if (staticResponse.status !== 200) return staticResponse;
+        const html = await staticResponse.text();
+        let rendered = null;
+        try {
+          rendered = await render(html);
+        } catch (error) {
+          console.error('[live-render] section render failed:', error instanceof Error ? `${error.message}\n${error.stack}` : error);
+        }
+        if (rendered) return rendered;
+        try {
+          return await env.ASSETS.fetch(request);
+        } catch {
+          return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+        }
+      };
+      try {
+        const cleaned = path.replace(/\/$/, '') || path;
+        if (cleaned === '/collaboration/brands' || cleaned === '/collaboration/artists' || cleaned === '/collaboration/influencers') {
+          const sub = cleaned.split('/')[2];
+          const sectionName = sub === 'brands' ? 'Brand' : sub === 'artists' ? 'Artist' : 'Influencer';
+          return await renderedFromStatic(`${cleaned}/`, (html) => renderCollaborationPage(env, html, sectionName));
+        }
+        if (cleaned === '/portfolio') {
+          return await renderedFromStatic('/portfolio/', (html) => renderPortfolioIndex(env, html));
+        }
+        const activationMatch = cleaned.match(/^\/portfolio\/activation\/([^/]+)$/);
+        if (activationMatch) {
+          const slug = decodeURIComponent(activationMatch[1]);
+          return await renderedFromStatic(`/portfolio/activation/${encodeURIComponent(slug)}/`, (html) => renderActivationDetail(env, html, slug));
+        }
+        // /portfolio/<categorySlug>
+        const categoryMatch = cleaned.match(/^\/portfolio\/([^/]+)$/);
+        if (categoryMatch && !['activation'].includes(categoryMatch[1])) {
+          const categorySlug = decodeURIComponent(categoryMatch[1]);
+          const snapshot = await readSnapshotSection(env, 'portfolio');
+          const cat = (snapshot?.Category ?? []).find((c) => String(c.Category_URL ?? '').endsWith(`/${categorySlug}`));
+          if (!cat) {
+            try {
+              return await env.ASSETS.fetch(request);
+            } catch {
+              return json({ ok: false, error: 'Not found' }, 404);
+            }
+          }
+          return await renderedFromStatic(`/portfolio/${categorySlug}/`, (html) => renderPortfolioCategory(env, html, cat.Category));
+        }
+      } catch (error) {
+        console.error('[live-render] collab/portfolio routing failed:', error instanceof Error ? `${error.message}\n${error.stack}` : error);
+        try {
+          return await env.ASSETS.fetch(request);
+        } catch {
+          return json({ ok: false, error: 'Not found' }, 404);
+        }
+      }
+    }
+
     if (!path.startsWith('/api/')) {
       try {
         return await env.ASSETS.fetch(request);
@@ -581,6 +646,11 @@ export default {
         if (result.ok) {
           // Mirror the same JSON into D1 as the site's fast, same-origin backup.
           result.mirrored = (await mirrorSnapshots(env, fileMap)).mirrored;
+        } else if (String(env.DRY_RUN ?? '1') !== '1') {
+          // Publish failed but data is valid — mirror anyway so the live
+          // renderers deliver the fresh content without waiting for GitHub.
+          result.mirrored = (await mirrorSnapshots(env, fileMap)).mirrored;
+          result.note = 'GitHub commit failed; D1 mirrors refreshed (live site updated).';
         }
         return json(result, result.ok ? 200 : 502);
       } catch (error) {
