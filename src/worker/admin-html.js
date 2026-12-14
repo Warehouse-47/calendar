@@ -106,6 +106,8 @@ export function adminHtml() {
     ['format','Format'], ['partnershipCategories','Partnership Categories'], ['about','About'], ['remark','Remark'],
     ['eventFlyer','Presentation Deck URL (shows as the Open Presentation Deck button on the event page)'],
   ];
+  // Slug lives outside EVENT_FIELDS: shown read-only + a separate rename input
+  // so an accidental edit doesn't silently break the URL.
   const DB_KEY = {
     title:'title', type:'type', category:'category', dateDisplay:'date_display', locationDisplay:'location', venue:'venue',
     footfall:'footfall', format:'format', partnershipCategories:'partnership_categories', about:'about', remark:'remark',
@@ -251,6 +253,21 @@ export function adminHtml() {
     $('dlgSave').dataset.mode = 'db';
     $('dlgSave').dataset.slug = row.slug || '';
     $('dlgSave').hidden = false;
+    // URL slug: shown read-only + an explicit "Change URL (slug)" input that is
+    // validated + applied as a redirect-preserving rename.
+    const slugField = document.createElement('div');
+    slugField.className = 'field';
+    const slugLab = document.createElement('label'); slugLab.textContent = 'URL slug (public URL /events/…)'; slugField.appendChild(slugLab);
+    const slugInput = document.createElement('input');
+    slugInput.value = row.slug || '';
+    slugInput.readOnly = true;
+    slugField.appendChild(slugInput);
+    const renameLab = document.createElement('label'); renameLab.textContent = 'Change URL slug (optional — old links auto-redirect)'; renameLab.className = 'muted'; slugField.appendChild(renameLab);
+    const renameInput = document.createElement('input');
+    renameInput.placeholder = 'new-url-slug (lowercase, dashes)';
+    renameInput.dataset.dbslug = '1';
+    slugField.appendChild(renameInput);
+    wrap.appendChild(slugField);
     EVENT_FIELDS.forEach(([key, label]) => {
       const v = row[key] ?? '';
       const field = document.createElement('div');
@@ -340,12 +357,23 @@ export function adminHtml() {
         const key = el.dataset.dbfield;
         if (el.value !== String(row[key] ?? '')) updates[DB_KEY[key] || key] = el.value;
       });
+      // Optional slug rename (validated server-side; old URL auto-redirects)
+      const renameEl = document.querySelector('#dlgFields [data-dbslug]');
+      if (renameEl && renameEl.value.trim() && renameEl.value.trim() !== row.slug) {
+        updates.new_slug = renameEl.value.trim();
+      }
       if (!Object.keys(updates).length) { $('editdlg').close(); return; }
+      const isRename = Boolean(updates.new_slug);
       $('dlgSave').disabled = true; status('Saving to D1…');
       const res = await call('/api/db/events/' + encodeURIComponent($('dlgSave').dataset.slug), { method:'PATCH', body: JSON.stringify(updates) });
       $('dlgSave').disabled = false;
-      if (res.ok) { $('editdlg').close(); status('✓ Saved in D1 — live on the site within seconds.', 'ok'); loadLatest(); }
-      else status('✗ ' + (res.error || 'Save failed'), 'err');
+      if (res.ok) {
+        $('editdlg').close();
+        status(res.renamed
+          ? '✓ Slug renamed → /events/' + res.slug + '/ — old links now redirect there automatically.'
+          : '✓ Saved in D1 — live on the site within seconds.', 'ok');
+        loadLatest();
+      } else status('✗ ' + (res.error || 'Save failed'), 'err');
       return;
     }
     if ($('dlgSave').dataset.mode === 'content') {

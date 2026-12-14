@@ -207,29 +207,65 @@ export async function updateEvent(env, slug, fields) {
   const sets = [];
   const binds = [];
   let param = 1;
-  for (const [key, rawValue] of Object.entries(fields ?? {})) {
+  // Slug rename is handled separately below (redirect chain + PK).
+  const { new_slug: newSlug, ...editableFields } = fields ?? {};
+  for (const [key, rawValue] of Object.entries(editableFields)) {
     if (!EDITABLE_COLUMNS.has(key)) continue;
     if (key === 'title' && String(rawValue ?? '').trim() === '') continue; // never blank a title
     sets.push(`${key} = ?${param}`);
     binds.push(String(rawValue ?? '').trim());
     param += 1;
   }
-  if (sets.length === 0) {
+  if (sets.length === 0 && !newSlug) {
     return { ok: false, error: 'No editable fields provided.', status: 400 };
   }
-  sets.push(`updated_at = ?${param}`);
-  binds.push(new Date().toISOString());
-  param += 1;
-  binds.push(String(slug ?? ''));
+  if (sets.length > 0) {
+    sets.push(`updated_at = ?${param}`);
+    binds.push(new Date().toISOString());
+    param += 1;
+  }
 
   try {
+    let renamed = false;
+    if (newSlug) {
+      const target = String(newSlug).trim();
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(target)) {
+        return { ok: false, error: 'Slug may only contain lowercase letters, numbers and dashes.', status: 400 };
+      }
+      // Uniqueness guard
+      const existing = await env.DB.prepare('SELECT slug FROM events WHERE slug = ?1 AND slug != ?2')
+        .bind(target, slug)
+        .first();
+      if (existing) {
+        return { ok: false, error: `Slug "${target}" is already used by another event.`, status: 409 };
+      }
+      if (sets.length > 0) {
+        const resultPlain = await env.DB.prepare(`UPDATE events SET ${sets.join(', ')} WHERE slug = ?${param}`)
+          .bind(...binds)
+          .run();
+        if ((resultPlain.meta?.changes ?? 0) === 0) return { ok: false, error: `Event not found: ${slug}`, status: 404 };
+      }
+      // Rename PK + record the redirect chain so old links keep working.
+      await env.DB.prepare('UPDATE events SET slug = ?1, updated_at = ?2 WHERE slug = ?3')
+        .bind(target, new Date().toISOString(), slug)
+        .run();
+      await env.DB.prepare(
+        'INSERT INTO slug_redirects (old_slug, new_slug, created_at) VALUES (?1, ?2, ?3) ' +
+          'ON CONFLICT (old_slug) DO UPDATE SET new_slug = ?2',
+      )
+        .bind(slug, target, new Date().toISOString())
+        .run();
+      renamed = true;
+      return { ok: true, renamed: true, slug: target, updated: renamed ? ['slug'] : [] };
+    }
+
     const result = await env.DB.prepare(`UPDATE events SET ${sets.join(', ')} WHERE slug = ?${param}`)
       .bind(...binds)
       .run();
     if ((result.meta?.changes ?? 0) === 0) {
       return { ok: false, error: `Event not found: ${slug}`, status: 404 };
     }
-    return { ok: true, updated: Object.keys(fields ?? {}).filter((k) => EDITABLE_COLUMNS.has(k)) };
+    return { ok: true, updated: Object.keys(editableFields).filter((k) => EDITABLE_COLUMNS.has(k)) };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }

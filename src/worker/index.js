@@ -362,11 +362,26 @@ export default {
         const eventSlug = path === '/events/' || path === '/events'
           ? ''
           : decodeURIComponent(path.replace(/^\/events\//, '').replace(/\/$/, ''));
+        if (eventSlug && env.DB) {
+          // Slug renamed? Redirect old links (browser + SEO) BEFORE anything
+          // else — the built page for the old slug may still exist, but D1 is
+          // the master and the row has moved.
+          try {
+            const redirect = await env.DB.prepare('SELECT new_slug FROM slug_redirects WHERE old_slug = ?1')
+              .bind(eventSlug)
+              .first();
+            if (redirect?.new_slug) {
+              return Response.redirect(new URL(`/events/${redirect.new_slug}/`, url.origin).toString(), 308);
+            }
+          } catch {
+            // redirect table hiccup → continue to normal flow
+          }
+        }
         if (eventSlug) {
           // Try the matching static page first (full template); fall back to
           // the 404 template for genuinely new events.
           let staticResponse = await env.ASSETS.fetch(new Request(new URL(`/events/${eventSlug}/`, url.origin)));
-          let exists = staticResponse.status === 200;
+          const exists = staticResponse.status === 200;
           if (!exists) {
             staticResponse = await env.ASSETS.fetch(new Request(new URL('/404.html', url.origin)));
           }

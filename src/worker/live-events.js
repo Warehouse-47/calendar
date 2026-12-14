@@ -248,6 +248,7 @@ function buildLiveFieldMap(event, r2Base) {
     date: event.dateDisplay,
     location: event.locationDisplay,
     title: event.title,
+    type: n.cleanType || event.type || '',
     category: event.category,
     status: event.status === 'open' ? 'ACCESS OPEN' : 'CLOSED / SOLD OUT',
     venue: String(n.venue || '') || 'TBA',
@@ -258,6 +259,27 @@ function buildLiveFieldMap(event, r2Base) {
     remark: event.remark || '',
     flyer: flyerUrl,
   };
+}
+
+/** Swap one attribute value on the element carrying marker attrKey, no matter
+ * what order href / data-live appear in the compiled tag. Astro emits
+ * attributes in source order — the built page has `href` BEFORE `data-live`,
+ * while the old regex assumed the reverse, so deck link swaps never fired. */
+function swapAttrOnMarkedTag(html, marker, attr, value) {
+  // Match the full <a …> / <button …> open tag that contains data-live="marker"
+  const tagRe = new RegExp(`<(a|button|span)\\b[^>]*data-live="${marker}"[^>]*>`);
+  const m = tagRe.exec(html);
+  if (!m) return html;
+  const tag = m[0];
+  const attrRe = new RegExp(`(\\b${attr}=\\")([^\\"]*)(\\")`);
+  if (attrRe.test(tag)) {
+    const newTag = tag.replace(attrRe, (_a, open, _old, close) => `${open}${value}${close}`);
+    return html.slice(0, m.index) + newTag + html.slice(m.index + tag.length);
+  }
+  // Element lacks the attribute → inject it (e.g. adding a deck to an event
+  // built without one keeps the button present).
+  const injected = tag.replace(/>$/, ` ${attr}="${value}">`);
+  return html.slice(0, m.index) + injected + html.slice(m.index + tag.length);
 }
 
 /**
@@ -291,11 +313,31 @@ export function applyLiveFields(html, event, r2Base) {
   out = out.replace(/(data-event-date=")[^"]*(")/, (_m, open, close) => `${open}${esc(event.dateDisplay ?? '')}${close}`);
   out = out.replace(/(data-event-location=")[^"]*(")/, (_m, open, close) => `${open}${esc(event.locationDisplay ?? '')}${close}`);
 
-  // Flyer link: swap href (or leave absent when the built page never had one —
-  // adding/removing the whole button needs a container marker, not worth the
-  // template cost; a stale-but-present deck link beats a missing page).
+  // Flyer/deck link: swap href on the marked anchor regardless of attribute
+  // order. When D1 has NO deck URL but the build page has one, hide the
+  // button (a wrong link is worse than none).
   if (fields.flyer) {
-    out = out.replace(/(<a [^>]*data-live="flyer"[^>]*href=")[^"]*(")/, (_m, open, close) => `${open}${esc(fields.flyer)}${close}`);
+    out = swapAttrOnMarkedTag(out, 'flyer', 'href', fields.flyer);
+    if (/style="display:none"/.test((/<a[^>]*data-live="flyer"[^>]*>/.exec(out) || [''])[0])) {
+      out = out.replace(/(<a [^>]*data-live="flyer"[^>]*?) style="display:none"/, '$1');
+    }
+  } else {
+    out = swapAttrOnMarkedTag(out, 'flyer', 'style', 'display:none');
+  }
+
+  // Remark row: the template always emits the row (hidden when empty at
+  // build). Show it only when D1 carries a remark.
+  const remarkRowRe = /(<p[^>]*data-remark-row[^>]*>)([\s\S]*?)(<\/p>)/;
+  const remarkMatch = remarkRowRe.exec(out);
+  if (remarkMatch) {
+    let open = remarkMatch[1];
+    if (fields.remark) {
+      open = open.replace(/\s*style="display:none"/, ''); // reveal
+    } else if (!/style="display:none"/.test(open)) {
+      open = open.replace(/>$/, ' style="display:none">'); // hide
+    }
+    const body = `[ Remark ] <span data-live="remark">${esc(fields.remark || '')}</span>`;
+    out = out.slice(0, remarkMatch.index) + open + body + remarkMatch[3] + out.slice(remarkMatch.index + remarkMatch[0].length);
   }
 
   return out;

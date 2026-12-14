@@ -76,6 +76,7 @@ const eventStructuredData = [
   <section class="grid grid-cols-1 md:grid-cols-12 gap-0 min-h-[40vh]">
     <div class="md:col-span-4 border-b md:border-b-0 md:border-r brutalist-border p-4 sm:p-6 md:p-8 mono text-xs uppercase space-y-4">
       <p><span class="opacity-50">[Status]</span><br /><span data-live="status">{eventData.status === 'open' ? 'ACCESS OPEN' : 'CLOSED / SOLD OUT'}</span></p>
+      <p><span class="opacity-50">[Type]</span><br /><span data-live="type">{eventData.type || 'TBA'}</span></p>
       <p><span class="opacity-50">[Venue]</span><br /><span data-live="venue">{eventData.venue || 'TBA'}</span></p>
       <p><span class="opacity-50">[Footfall]</span><br /><span data-live="footfall">{eventData.footfall || 'TBA'}</span></p>
       <p><span class="opacity-50">[Format]</span><br /><span data-live="format">{eventData.format || 'TBA'}</span></p>
@@ -86,11 +87,19 @@ const eventStructuredData = [
       <h2 class="mono text-xs opacity-50 uppercase mb-4">[ About the event ]</h2>
       <p class="text-base leading-relaxed whitespace-pre-wrap"><span data-live="about">{eventData.about || 'No event brief shared yet.'}</span></p>
       {eventData.remark && (
-        <p class="mono text-xs uppercase mt-8 opacity-70">[ Remark ] <span data-live="remark">{eventData.remark}</span></p>
+        <p class="mono text-xs uppercase mt-8 opacity-70" data-remark-row><span class="opacity-50">[ Remark ] </span><span data-live="remark">{eventData.remark}</span></p>
+      )}
+      {!eventData.remark && (
+        <p class="mono text-xs uppercase mt-8 opacity-70 hidden" data-remark-row><span class="opacity-50">[ Remark ] </span><span data-live="remark"></span></p>
       )}
       <div class="mt-8 flex flex-wrap items-center gap-3 action-row">
         {eventFlyerUrl && (
           <a href={eventFlyerUrl} target="_blank" rel="noreferrer" data-live="flyer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button">
+            Open Presentation Deck
+          </a>
+        )}
+        {!eventFlyerUrl && (
+          <a href="#" target="_blank" rel="noreferrer" data-live="flyer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button" style="display:none">
             Open Presentation Deck
           </a>
         )}
