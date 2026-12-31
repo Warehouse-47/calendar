@@ -35,6 +35,9 @@ const NormalizedEventSchema = z.object({
   about: z.any().optional(),
   remark: z.any().optional(),
   eventFlyer: z.any().optional(),
+  links: z.any().optional(),
+  is_hero: z.any().optional(),
+  hero_rank: z.any().optional(),
   _normalized: z
     .object({
       dateStatus: z.any().optional(),
@@ -133,8 +136,97 @@ function normalizeScale(scaleValue) {
   return scale.replace(/\bCULTURUAL\b/i, 'Cultural');
 }
 
+// --- Custom links (owner overhaul 2026-12-31) -------------------------------
+// An event carries up to 5 custom-titled links (Instagram, Website, Venue,
+// Deck, …) as a JSON array of { title, url }. The legacy single deck URL
+// (media_url / 'Event Flyer' cell) back-compat-derives one extra link so
+// pre-migration rows keep their deck button without an admin re-save.
+
+// A cell that is blank / N/A / TBC-style placeholder carries no link.
+function isNoLinkValue(value) {
+  const upper = text(value).toUpperCase();
+  return upper.length === 0 || /^(n\/a|tba|tbc|tbd)$/.test(upper);
+}
+
+/** External URL forms are acceptable; r2:<key> resolves to a public media
+ *  URL upstream (same contract as eventFlyer). */
+function isAcceptableLinkUrl(value) {
+  const url = text(value);
+  if (!url || isNoLinkValue(url)) return false;
+  return /^https?:\/\//i.test(url) || /^r2:/i.test(url);
+}
+
+/** IMAGE-like URL heuristic (owner 2026-12-31): the sheet's Event Flyer
+ *  column historically stored WEB PAGES (decks, Instagram profiles, hub
+ *  pages) — 22 of 22 populated rows, zero actual image files. A webpage
+ *  dropped into an <img> renders a broken glyph (the ORB-blocked "image not
+ *  loading" case). Only extensions/content-hosts we KNOW serve pixels count
+ *  as cover images; everything else stays link-only. R2 admin uploads always
+ *  arrive as r2:<key> → trusted. */
+export function isImageUrl(value) {
+  const url = text(value);
+  if (!url) return false;
+  if (/^r2:/i.test(url)) return true;
+  if (!/^https?:\/\//i.test(url)) return false;
+  if (/\.(jpe?g|png|webp|gif|avif|bmp|svg)(\?|#|$)/i.test(url)) return true;
+  // Known image-serving hosts (CDN-style URLs without file extensions).
+  // Boundary includes '/' — the host is preceded by the protocol's '//'
+  // (https://images…), which neither ^ nor \. matches.
+  return /(^|\.|\/)(images\.unsplash\.com|pub-[a-f0-9]{32}\.r2\.dev|res\.cloudinary\.com|images\.ctfassets\.net|cdn\.shopify\.com|i\.imgur\.com)\//i.test(url);
+}
+
+/** Parse links input (JSON string OR already-parsed array) into validated
+ *  [{ title, url }], max 5. Never throws — corrupt input degrades to []. */
+export function parseLinksJson(raw, { max = 5 } = {}) {
+  let parsed = raw;
+  if (typeof parsed === 'string') {
+    const listRaw = text(parsed);
+    if (!listRaw || listRaw === '[]') return [];
+    try {
+      parsed = JSON.parse(listRaw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+  const out = [];
+  for (const item of parsed) {
+    if (out.length >= max) break;
+    const entry = item && typeof item === 'object' ? item : {};
+    const title = text(entry.title ?? entry.label ?? entry.name);
+    const urlRaw = entry.url ?? entry.href ?? entry.link;
+    // r2:<key> arrives as plain text; JSON-encoded r2 keys may carry the
+    // raw key — accept both shapes so admin round-trips stay lossless.
+    const url = /^r2:/i.test(text(urlRaw)) || isAcceptableLinkUrl(urlRaw) ? text(urlRaw) : '';
+    if (!title || !url) continue;
+    // Trailing duplicates (same URL twice) are noise — keep first.
+    if (out.some((existing) => existing.url === url)) continue;
+    out.push({ title, url });
+  }
+  return out;
+}
+
+var warnLinksOnce = false;
+
+/** Raw sheet/DB link values (legacy single URL + new JSON column) → final
+ *  list. Legacy URL derives "Presentation Deck" — the old button label — so
+ *  pre-migration links survive without re-saving every row. */
+export function deriveLinkList({ links, mediaUrl, flyerMediaKey } = {}) {
+  const list = parseLinksJson(links);
+  if (list.length > 0) return list;
+  const legacy = text(flyerMediaKey) ? `r2:${text(flyerMediaKey)}` : text(mediaUrl);
+  if (!isNoLinkValue(legacy) && isAcceptableLinkUrl(legacy)) {
+    if (!warnLinksOnce) {
+      warnLinksOnce = true;
+      console.warn('[links] event carries a legacy single URL — deriveLinkList back-compat is active.');
+    }
+    return [{ title: 'Presentation Deck', url: legacy }];
+  }
+  return [];
+}
+
 function buildNormalizedFields({ date, type, scale, location, venue, remark }) {
-  return {
+  const fields = {
     dateStatus: normalizeDateStatus(date, remark),
     cleanType: textOrFallback(type, 'Uncategorized'),
     scaleTier: textOrFallback(normalizeScale(scale), 'Scale TBA'),
@@ -142,6 +234,13 @@ function buildNormalizedFields({ date, type, scale, location, venue, remark }) {
     country: normalizeCountry(location),
     venue: normalizeVenue(venue),
   };
+  // Range-filter key (owner 2026-12-31): 'YYYY-MM' from the parsed date;
+  // null when unparseable/TBA (NOT CONFIRMED filter state covers those).
+  const parsedDate = parseEventDate(date);
+  fields.dateKey = parsedDate.date
+    ? `${parsedDate.date.getUTCFullYear()}-${String(parsedDate.date.getUTCMonth() + 1).padStart(2, '0')}`
+    : null;
+  return fields;
 }
 
 /**
@@ -234,7 +333,12 @@ function monthIndex(name) {
   return months.indexOf(name.toLowerCase().slice(0, 3));
 }
 
-/** Classify one event for the homepage sections + admin badges. */
+/** Classify one event for the homepage sections + admin badges.
+ *  Owner overhaul 2026-12-31: the old ACTIVE bucket is GONE from the homepage
+ *  — events within the window just fall in UPCOMING (the ≤3-day spec is not
+ *  worth its own mostly-empty section). Hero-flagged events surface in the
+ *  SHOWCASE section instead (the caller checks is_hero + hero_rank; a hero
+ *  event may ALSO be live in these sections — dedupe is a UI concern). */
 export function computeLifecycle(event, { now = new Date(), activeWindowDays = 3 } = {}) {
   const remark = String(event?.remark ?? '').toUpperCase();
   const remarkTentative = /TENTATIVE|TBD|TBC|SUBJECT TO CHANGE/.test(remark);
@@ -258,12 +362,15 @@ export function computeLifecycle(event, { now = new Date(), activeWindowDays = 3
     return 'HISTORY';
   }
   if (diffDays <= activeWindowDays) {
-    return 'ACTIVE';
+    return 'UPCOMING';
   }
   return 'UPCOMING';
 }
 
-/** Group events into the four homepage sections, ordered for display. */
+/** Group events into the homepage sections. ACTIVE no longer exists as a
+ *  section (owner 2026-12-31): near-date events classify as UPCOMING, so the
+ *  map keeps the key (existing callers/destructures stay valid) but it stays
+ *  permanently empty. */
 export function groupEventsByLifecycle(events, options = {}) {
   const groups = { ACTIVE: [], UPCOMING: [], TENTATIVE: [], HISTORY: [] };
   for (const event of events) {
@@ -299,8 +406,7 @@ function isGhostEventRow(row) {
 
 export function normalizeEventRow(rawRow, index) {
   // Handle already normalized data
-  if (rawRow && typeof rawRow === 'object' && ('title' in rawRow || 'dateDisplay' in rawRow)) {
-    const row = NormalizedEventSchema.parse(rawRow);
+  if (rawRow && typeof rawRow === 'object' && ('title' in rawRow || 'dateDisplay' in rawRow)) {    const row = NormalizedEventSchema.parse(rawRow);
     const title = textOrFallback(row.title, `Untitled Event ${index + 1}`);
     const dateDisplay = textOrFallback(row.dateDisplay, 'TBA');
     const category = textOrFallback(row.category, 'GENERAL');
@@ -314,6 +420,13 @@ export function normalizeEventRow(rawRow, index) {
       venue: row._normalized?.venue ?? row.venue,
       remark,
     });
+    // Range-filter key (same derivation as deriveNormalizedFields).
+    {
+      const parsedDate = parseEventDate(dateDisplay);
+      normalized.dateKey = parsedDate.date
+        ? `${parsedDate.date.getUTCFullYear()}-${String(parsedDate.date.getUTCMonth() + 1).padStart(2, '0')}`
+        : null;
+    }
 
     return {
       slug: textOrFallback(row.slug, makeSlug(title, dateDisplay, index)),
@@ -331,6 +444,13 @@ export function normalizeEventRow(rawRow, index) {
       about: text(row.about),
       remark,
       eventFlyer: text(row.eventFlyer),
+      // Custom links + hero showcase passthrough (already-normalized branch:
+      // the D1 read model passes rowToEvent's PARSED array — encode back to
+      // JSON so the final deriveLinkList() re-parse never stringifies an
+      // array into "[object Object]" (the custom-links loss bug).
+      links: Array.isArray(row.links) ? JSON.stringify(row.links) : text(row.links),
+      is_hero: row.is_hero ? 1 : 0,
+      hero_rank: row.hero_rank === null || row.hero_rank === undefined ? null : Number(row.hero_rank),
       _normalized: normalized,
     };
   }
@@ -375,6 +495,11 @@ export function normalizeEventRow(rawRow, index) {
     about: text(row['About the event']),
     remark,
     eventFlyer: text(row['Event Flyer']),
+    // Raw sheet rows carry links as a JSON string; arrays (never produced by
+    // this branch) would also be safely encoded.
+    links: Array.isArray(row.links) ? JSON.stringify(row.links) : text(row.links),
+    is_hero: row.is_hero ? 1 : 0,
+    hero_rank: row.hero_rank === null || row.hero_rank === undefined ? null : Number(row.hero_rank),
     _normalized: normalized,
   };
 }
@@ -394,11 +519,16 @@ export function normalizeEvents(rows) {
     const currentCount = seen.get(baseSlug) ?? 0;
     seen.set(baseSlug, currentCount + 1);
 
-    if (currentCount === 0) {
-      return { ...event, slug: baseSlug };
-    }
-
-    return { ...event, slug: `${baseSlug}-${currentCount + 1}` };
+    const withSlug = currentCount === 0
+      ? { ...event, slug: baseSlug }
+      : { ...event, slug: `${baseSlug}-${currentCount + 1}` };
+    // Final links shape: legacy single URL (media_url/eventFlyer) derives a
+    // "Presentation Deck" entry unless a custom list exists. Every consumer
+    // (homepage, detail page, live renderers) can just read event.links.
+    return {
+      ...withSlug,
+      links: deriveLinkList({ links: withSlug.links, mediaUrl: withSlug.eventFlyer, flyerMediaKey: '' }),
+    };
   });
 }
 

@@ -61,6 +61,23 @@ export function buildOrganizationStructuredData(rawBaseUrl = import.meta.env.PUB
     name: 'Warehouse47',
     url: baseUrl,
     description: 'Brand-focused event discovery and venue programming platform.',
+    // Logo tells Google which image to associate with the brand entity.
+    logo: {
+      '@type': 'ImageObject',
+      url: `${baseUrl}/favicon-512.png`,
+      width: 512,
+      height: 512,
+    },
+    // sameAs builds the knowledge-graph entity links (owner's public surfaces).
+    sameAs: [
+      'https://warehouse47.com/',
+      'https://www.instagram.com/warehouse47',
+      'https://hub.warehouse47.com/',
+    ],
+    address: {
+      '@type': 'PostalAddress',
+      addressCountry: 'IN',
+    },
   };
 }
 
@@ -72,11 +89,6 @@ export function buildWebsiteStructuredData(rawBaseUrl = import.meta.env.PUBLIC_S
     '@type': 'WebSite',
     name: 'Warehouse47 Calendar',
     url: baseUrl,
-    potentialAction: {
-      '@type': 'SearchAction',
-      target: `${baseUrl}/?q={search_term_string}`,
-      'query-input': 'required name=search_term_string',
-    },
   };
 }
 

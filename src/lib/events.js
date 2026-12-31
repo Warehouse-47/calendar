@@ -1,5 +1,5 @@
 import generatedEvents from '../data/events.generated.json';
-import { MONTHS, getUniqueLocations, normalizeEvents, groupEventsByLifecycle, computeLifecycle, parseEventDate } from './events-core.js';
+import { MONTHS, getUniqueLocations, normalizeEvents, groupEventsByLifecycle, computeLifecycle, parseEventDate, isImageUrl } from './events-core.js';
 import { toGoogleSheetCsvUrl } from './google-sheet-url.js';
 import { parseCsvRows } from './csv.js';
 
@@ -51,6 +51,9 @@ async function fetchD1Events() {
     Remark: dbRow.remark,
     'Event Flyer': dbRow.flyer_media_key ? `r2:${dbRow.flyer_media_key}` : dbRow.media_url,
     slug: dbRow.slug,
+    links: dbRow.links ?? '[]',
+    is_hero: dbRow.is_hero ?? 0,
+    hero_rank: dbRow.hero_rank ?? null,
   }));
 }
 
@@ -107,4 +110,4 @@ export async function getEvents() {
   return cachedEvents;
 }
 
-export { MONTHS, getUniqueLocations, groupEventsByLifecycle, computeLifecycle, parseEventDate };
+export { MONTHS, getUniqueLocations, groupEventsByLifecycle, computeLifecycle, parseEventDate, isImageUrl };

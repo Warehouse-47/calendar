@@ -314,7 +314,7 @@ export default {
     const path = url.pathname;
 
     if (request.method === 'GET' && (path === '/admin' || path === '/admin/')) {
-      return new Response(adminHtml(), {
+      return new Response(adminHtml(env), {
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
       });
     }

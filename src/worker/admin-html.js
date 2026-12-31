@@ -3,10 +3,10 @@
  *
  * UX model (owner-directed): CARD BOXES per entry (not a spreadsheet grid),
  * a popup modal for viewing/editing a record's fields, and drag handles for
- * sequencing. Until sheet credentials exist the UI is a rich READ-ONLY
- * preview + validator.
+ * sequencing.
  */
-export function adminHtml() {
+export function adminHtml(env = {}) {
+  const r2Base = String(env.R2_PUBLIC_BASE ?? '').trim().replace(/\/$/, '');
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -62,6 +62,11 @@ export function adminHtml() {
   #dropzone.dragover { border-color:var(--ink); color:var(--ink); }
   #dropzone input { display:none; }
   #mediaStatus { font-size:11px; margin-top:6px; min-height:15px; }
+  .hero-badge {
+    position:absolute; top:8px; right:8px; background:var(--ink,#111); color:#fff;
+    font-size:10px; letter-spacing:.08em; padding:3px 7px; border:1px solid #444; z-index:2;
+  }
+  .card { position:relative; }
   #dropzone { margin:10px 0 0; }
   .banner { border:1px solid #d29922; color:#d29922; font-size:11px; padding:8px 12px; margin-bottom:12px; letter-spacing:.05em; }
 </style>
@@ -96,6 +101,8 @@ export function adminHtml() {
   </div>
 </dialog>
 <script>
+  // Public R2 base injected from env so r2:<key> event images preview on cards.
+  const R2_BASE_FOR_CARDS = ${JSON.stringify(r2Base)};
   const SECTIONS = ['event','brand','artist','playbook','influencer','category','activation'];
   const TITLES = { event:'Events', brand:'Brand Collabs', artist:'Artists', playbook:'Playbooks', influencer:'Influencers', category:'Portfolio Categories', activation:'Portfolio Activations' };
   const FIELD_LABELS = { slug:'Slug', rowId:'Row ID', title:'Title', summary:'Summary', category:'Category', status:'Status', location:'Location', dateDisplay:'Date', venue:'Venue', footfall:'Footfall', format:'Format', partnershipCategories:'Partnership Categories', about:'About', remark:'Remark', eventFlyer:'Flyer', instagramFollower:'IG Followers', instagramLink:'Instagram', otherLink:'Other Link', deckLink:'Deck', brandLink:'Link', previousBrandCollaboration:'Previous Brands', executionCount:'Executions', PresentationURL:'Presentation', ImageURL:'Image', Result:'Result', Engagement:'Engagement', Audience:'Audience', Cost:'Cost', Type:'Type', Date:'Date', Title:'Title', Category:'Category', Context:'Context', Status:'Status' };
@@ -156,11 +163,19 @@ export function adminHtml() {
       const snippet = pick(row, SNIPPET_KEYS);
       if (isEventDb()) {
         const flyer = row.eventFlyer || '';
-        if (/^https?:/.test(flyer)) {
-          const img = document.createElement('img'); img.className = 'thumb'; img.loading = 'lazy'; img.src = flyer; img.onerror = () => img.remove();
+        // r2: keys resolve to the public media base; build the URL here so
+        // showcase uploads preview on the card like external URLs do.
+        const r2Base = (typeof R2_BASE_FOR_CARDS !== 'undefined' && R2_BASE_FOR_CARDS) || '';
+        const thumbUrl = /^r2:/.test(flyer) && r2Base ? r2Base + flyer.slice(3) : flyer;
+        if (/^https?:/.test(thumbUrl)) {
+          const img = document.createElement('img'); img.className = 'thumb'; img.loading = 'lazy'; img.src = thumbUrl; img.onerror = () => img.remove();
           card.appendChild(img);
         } else {
           const ph = document.createElement('div'); ph.className = 'thumb-placeholder'; ph.textContent = 'NO IMAGE'; card.appendChild(ph);
+        }
+        if (Number(row.is_hero) === 1) {
+          const badge = document.createElement('span'); badge.className = 'hero-badge'; badge.textContent = '★ #' + (row.hero_rank ?? '?');
+          card.appendChild(badge);
         }
         const handle = document.createElement('span'); handle.className = 'handle'; handle.title = 'Drag to reorder (saves to D1)'; handle.textContent = '≡'; card.appendChild(handle);
       } else if (isDbSection()) {
@@ -305,8 +320,47 @@ export function adminHtml() {
       field.appendChild(input);
       wrap.appendChild(field);
     });
+    // Hero showcase controls (checkbox + numeric rank, unique in D1 → 409
+    // names the conflicting event).
+    const heroField = document.createElement('div'); heroField.className = 'field';
+    const heroLab = document.createElement('label'); heroLab.className = 'cursor-pointer';
+    const heroCheck = document.createElement('input'); heroCheck.type = 'checkbox'; heroCheck.checked = Number(row.is_hero) === 1; heroCheck.style.marginRight = '8px';
+    heroLab.appendChild(heroCheck); heroLab.appendChild(document.createTextNode('Show in homepage Showcase (hero)'));
+    heroField.appendChild(heroLab);
+    const heroRankInput = document.createElement('input');
+    heroRankInput.type = 'number'; heroRankInput.min = '1'; heroRankInput.placeholder = 'Position (1, 2, 3…)';
+    heroRankInput.value = row.hero_rank ?? '';
+    const heroWrap = document.createElement('div'); heroWrap.className = 'muted';
+    heroWrap.textContent = 'Position in the showcase. Leave empty to auto-assign the next free slot. Two live events can never share one — conflicts return the event holding it.';
+    heroField.appendChild(heroRankInput); heroField.appendChild(heroWrap);
+    heroCheck.dataset.dbheroCheck = '1';
+    heroRankInput.dataset.dbheroRank = '1';
+    wrap.appendChild(heroField);
+
+    // Custom links editor (up to 5 title+URL pairs). Rows are plain inputs;
+    // the save handler serializes them to the links JSON column.
+    const linksField = document.createElement('div'); linksField.className = 'field wide';
+    const linksLab = document.createElement('label'); linksLab.textContent = 'CUSTOM LINKS (max 5 — Instagram, Website, Venue, Deck…)'; linksField.appendChild(linksLab);
+    const currentLinks = Array.isArray(row.links) ? row.links : [];
+    const linksWrap = document.createElement('div');
+    function addLinkRow(titleVal, urlVal) {
+      const linkRow = document.createElement('div'); linkRow.className = 'link-row'; linkRow.style.display = 'flex'; linkRow.style.gap = '6px'; linkRow.style.marginTop = '6px';
+      const titleIn = document.createElement('input'); titleIn.placeholder = 'Title (e.g. Instagram)'; titleIn.value = titleVal || ''; titleIn.dataset.linkTitle = '1'; titleIn.style.flex = '2';
+      const urlIn = document.createElement('input'); urlIn.placeholder = 'https://…'; urlIn.value = urlVal || ''; urlIn.dataset.linkUrl = '1'; urlIn.style.flex = '3';
+      const removeBtn = document.createElement('button'); removeBtn.type = 'button'; removeBtn.className = 'ghost'; removeBtn.textContent = '×'; removeBtn.title = 'Remove link';
+      removeBtn.onclick = () => linkRow.remove();
+      linkRow.appendChild(titleIn); linkRow.appendChild(urlIn); linkRow.appendChild(removeBtn);
+      linksWrap.appendChild(linkRow);
+    }
+    currentLinks.forEach((l) => addLinkRow(l.title, l.url));
+    if (currentLinks.length === 0) addLinkRow('', '');
+    const addLinkBtn = document.createElement('button'); addLinkBtn.type = 'button'; addLinkBtn.className = 'ghost'; addLinkBtn.textContent = '+ Add link';
+    addLinkBtn.onclick = () => { if (linksWrap.querySelectorAll('.link-row').length < 5) addLinkRow('', ''); };
+    linksField.appendChild(linksWrap); linksField.appendChild(addLinkBtn);
+    wrap.appendChild(linksField);
+
     const mediaField = document.createElement('div'); mediaField.className = 'field wide';
-    const mediaLabel = document.createElement('label'); mediaLabel.textContent = 'EVENT IMAGE (R2 UPLOAD — REPLACES EXTERNAL FLYER URL)'; mediaField.appendChild(mediaLabel);
+    const mediaLabel = document.createElement('label'); mediaLabel.textContent = 'EVENT IMAGE (R2 UPLOAD — SHOWN IN SHOWCASE + DETAIL COVER)'; mediaField.appendChild(mediaLabel);
     const current0 = document.createElement('div'); current0.className = 'muted';
     current0.textContent = row.eventFlyer ? 'Current: ' + (row.eventFlyer.length > 90 ? row.eventFlyer.slice(0, 90) + '…' : row.eventFlyer) : 'No image set.';
     mediaField.appendChild(current0);
@@ -382,6 +436,36 @@ export function adminHtml() {
         const key = el.dataset.dbfield;
         if (el.value !== String(row[key] ?? '')) updates[DB_KEY[key] || key] = el.value;
       });
+      // Hero showcase: checkbox + position. Empty position + checked = auto-
+      // assign; unchecking releases the slot (server clears hero_rank).
+      const heroCheck = document.querySelector('#dlgFields [data-dbhero-check]');
+      const heroRank = document.querySelector('#dlgFields [data-dbhero-rank]');
+      if (heroCheck) {
+        const wantedHero = heroCheck.checked ? 1 : 0;
+        if (wantedHero !== Number(row.is_hero ?? 0)) updates.is_hero = wantedHero;
+        if (heroCheck.checked) {
+          const rankVal = heroRank && heroRank.value.trim();
+          const currentRank = row.hero_rank ?? null;
+          const wantedRank = rankVal ? Number(rankVal) : null; // null → auto-assign
+          if (wantedRank !== null ? wantedRank !== currentRank : Boolean(currentRank)) {
+            updates.hero_rank = wantedRank; // null is allowed (auto-assign)
+          }
+        }
+      }
+      // Custom links: collect the non-empty editor rows into the links array.
+      const linkRows = [...document.querySelectorAll('#dlgFields .link-row')];
+      if (linkRows.length) {
+        const collected = linkRows
+          .map((row2) => ({
+            title: (row2.querySelector('[data-link-title]') || {}).value || '',
+            url: (row2.querySelector('[data-link-url]') || {}).value || '',
+          }))
+          .filter((l) => l.title.trim() && l.url.trim());
+        const currentList = Array.isArray(row.links) ? row.links : [];
+        const changed = collected.length !== currentList.length
+          || collected.some((l, idx) => l.title !== currentList[idx]?.title || l.url !== currentList[idx]?.url);
+        if (changed) updates.links = collected;
+      }
       // Optional slug rename (validated server-side; old URL auto-redirects)
       const renameEl = document.querySelector('#dlgFields [data-dbslug]');
       if (renameEl && renameEl.value.trim() && renameEl.value.trim() !== row.slug) {

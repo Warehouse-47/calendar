@@ -29,8 +29,17 @@ const structuredDataList = [...baseStructuredData, ...customStructuredData];
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="generator" content={Astro.generator} />
+    <!-- Favicons (owner asset 2026-12-31, tiled on the brand-black rounded
+         square so the white mark stays visible in light browser chrome). -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#000000" />
     <meta name="description" content={description} />
     <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1" />
+    <meta property="og:site_name" content="Warehouse47 Calendar" />
+    <meta property="og:locale" content="en_IN" />
     {canonical && <link rel="canonical" href={canonical} />}
     <meta property="og:type" content="website" />
     <meta property="og:title" content={`W47 // ${title}`} />

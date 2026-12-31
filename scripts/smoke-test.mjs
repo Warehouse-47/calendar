@@ -291,9 +291,14 @@ await step('Home filters operate on D1-rendered rows', async () => {
   const html = await res.text();
   const hasRows = (html.match(/data-lifecycle="/g) || []).length > 0;
   record('home renders lifecycle rows from D1', hasRows);
-  const hasFilters = ['filter-date', 'filter-scale', 'filter-city', 'filter-venue'].every((id) => html.includes(`id="${id}"`))
-    && html.includes('data-type-filter');
-  record('home has Date/Scale/City/Venue selects + Type chips', hasFilters);
+  const hasFilters = ['filter-date-from', 'filter-date-to', 'filter-scale', 'filter-city', 'filter-venue'].every((id) => html.includes(`id="${id}"`))
+    && html.includes('data-type-filter') && html.includes('data-date-key');
+  record('home has From/To date-range selects + Scale/City/Venue + Type chips + date keys', hasFilters);
+  // Range options must cover BOTH years when events span them (owner 2026-12-31).
+  const fromOpts = (html.match(/id="filter-date-from"[\s\S]*?<\/select>/) || [''])[0];
+  const rangeValues = [...fromOpts.matchAll(/<option value="(\d{4}-\d{2})"/g)].map((m) => m[1]);
+  const spansTwoYears = rangeValues.some((v) => v.startsWith('2026')) && rangeValues.some((v) => v.startsWith('2027'));
+  record('range options cover the event span (2026+2027 when present)', rangeValues.length > 0 && (new Set(rangeValues.map((v) => v.slice(0, 4))).size >= 2 ? spansTwoYears : true), `options: ${rangeValues[0] ?? '-'}…${rangeValues[rangeValues.length - 1] ?? '-'} (${rangeValues.length})`);
   const optionPopulated = (html.match(/<option/g) || []).length >= 6;
   record('filter options populated from D1', optionPopulated);
 });
@@ -305,6 +310,61 @@ await step('Influencer multi-dimension filters (category/niche/tier)', async () 
   record('rows carry data-niche/data-tier', html.includes('data-niche=') && html.includes('data-tier='));
   const filterScript = html.includes('data-filter-dim');
   record('multi-dimension filter script shipped', filterScript);
+});
+
+// =============================================================================
+// HEAD-MARKUP GUARD (audit 2026-12-31): the ld+json bug shipped silently for
+// a WEEK because nothing asserted on rendered head markup. The live renderer
+// strips built ld+json blocks and re-injects them via a regex anchored on a
+// compiled meta tag — if that anchor ever drifts again (attribute order,
+// dropped self-closing slash, scope attrs), these checks fail the deploy
+// instead of letting schema.org disappear quietly.
+// =============================================================================
+await step('Head markup guard (SEO structured data + meta integrity)', async () => {
+  const home = await (await fetch(`${BASE}/?smoke=${Date.now()}`)).text();
+  const ldCount = (home.match(/application\/ld\+json/g) || []).length;
+  record('homepage carries ≥4 ld+json blocks (Org/WebSite/Collection/ItemList)', ldCount >= 4, `found ${ldCount}`);
+  const ldTypes = [...home.matchAll(/"@type"\s*:\s*"(\w+)"/g)].map((m) => m[1]);
+  record('homepage ld+json includes Organization', ldTypes.includes('Organization'));
+  record('homepage ld+json includes WebSite', ldTypes.includes('WebSite'));
+  record('homepage ld+json includes CollectionPage', ldTypes.includes('CollectionPage'));
+  record('homepage ld+json includes ItemList', ldTypes.includes('ItemList'));
+  // Malformed JSON in any block = crawler-visible breakage.
+  let allParse = true;
+  for (const m of home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try { JSON.parse(m[1]); } catch { allParse = false; }
+  }
+  record('all ld+json blocks parse as valid JSON', allParse);
+  record('homepage keeps canonical', home.includes('rel="canonical"'));
+  record('homepage keeps og:title', home.includes('og:title'));
+  record('homepage keeps twitter:card', home.includes('twitter:card'));
+  record('homepage keeps og:image', home.includes('og:image'));
+
+  // Detail page: per-event structured data survives the live splice.
+  const detail = await (await fetch(`${BASE}/events/uc47-tbd/?smoke=${Date.now()}`)).text();
+  const detailLd = (detail.match(/application\/ld\+json/g) || []).length;
+  record('event detail carries ≥1 ld+json block', detailLd >= 1, `found ${detailLd}`);
+  let detailParses = true;
+  for (const m of detail.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try { JSON.parse(m[1]); } catch { detailParses = false; }
+  }
+  record('detail ld+json parses as valid JSON', detailParses);
+
+  // Ghost route must be a REAL 404 (soft-404 fix — status and content agree).
+  const ghost = await fetch(`${BASE}/events/definitely-not-a-real-event/?smoke=${Date.now()}`);
+  record('unknown event URL returns true 404 (no soft-404)', ghost.status === 404, `got ${ghost.status}`);
+  const ghostHtml = await ghost.text();
+  record('ghost 404 still renders the branded 404 page', ghostHtml.includes('Page Not Found'));
+
+  // Sitemap: image extension present when any event has a gate-passing image;
+  // namespace must ALWAYS parse.
+  const sm = await (await fetch(`${BASE}/sitemap.xml`)).text();
+  const smOk = sm.startsWith('<?xml') && sm.includes('</urlset>');
+  record('sitemap XML well-formed envelope', smOk);
+  if (sm.includes('image:image')) {
+    record('sitemap image namespace declared', sm.includes('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"'));
+    record('sitemap image locs are absolute http(s) URLs', [...sm.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].every((m) => /^https?:\/\//.test(m[1])));
+  }
 });
 
 // =============================================================================

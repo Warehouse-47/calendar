@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { getEvents } from '../../lib/events';
+import { isImageUrl } from '../../lib/events-core';
 import { buildEventStructuredData } from '../../lib/seo';
 
 type EventViewModel = {
@@ -11,6 +12,9 @@ type EventViewModel = {
   category: string;
   type?: string;
   eventFlyer?: string;
+  links?: Array<{ title: string; url: string }>;
+  is_hero?: number;
+  hero_rank?: number | null;
   about?: string;
   remark?: string;
   venue?: string;
@@ -52,6 +56,17 @@ if (/^r2:/.test(eventFlyerUrl) && mediaBase) {
 } else if (/^r2:/.test(eventFlyerUrl)) {
   eventFlyerUrl = ''; // public media base not configured yet
 }
+// IMAGE GATE (owner 2026-12-31): the sheet's Flyer column stores webpages
+// (decks, IG profiles) — those are LINKS, not cover images. Only real
+// image URLs reach <img>; every other page still shows the brand-mark
+// placeholder thumb so ALL event pages share the same layout.
+if (eventFlyerUrl && !isImageUrl(eventFlyerUrl)) {
+  eventFlyerUrl = '';
+}
+// Custom links list (owner 2026-12-31): normalizeEvents already derives the
+// final list (legacy single URL → "Presentation Deck"). The container is
+// ALWAYS emitted so ad-hoc link edits later appear via the live splice.
+const eventLinks = Array.isArray(eventData.links) ? eventData.links : [];
 const eventStructuredData = [
   await buildEventStructuredData({
     path: eventPath,
@@ -74,11 +89,33 @@ const eventStructuredData = [
   </header>
 
   <section class="border-b brutalist-border px-4 sm:px-6 md:px-8 py-7 md:py-10 uppercase">
-    <p class="mono text-xs opacity-60 mb-3"><span data-live="date">{eventData.dateDisplay}</span> // <span data-live="location">{eventData.locationDisplay}</span></p>
-    <h1 class="text-5xl md:text-7xl font-black tracking-tighter leading-none" transition:name={`title-${eventData.slug}`}>
-      <span id="live-title">{eventData.title}</span>
-    </h1>
-    <p class="mono text-xs mt-4 opacity-70">// <span data-live="category">{eventData.category}</span></p>
+    <div class="detail-hero flex items-start gap-4 md:gap-6">
+      <!-- Compact cover thumbnail BESIDE the title (owner 2026-12-31: the old
+           full-width row dominated the page; this fits without disturbing
+           content). No image → box collapses entirely (is-empty) so the
+           title takes full width — never a dangling empty frame. -->
+      <div class:list={["detail-thumb", { "is-empty": !eventFlyerUrl }]} data-cover data-cover-src={eventFlyerUrl || '/og-default.png'}>
+        {!eventFlyerUrl && (
+          <div class="media-placeholder" aria-hidden="true">
+            <span class="media-placeholder__mark">W·47</span>
+          </div>
+        )}
+        <img
+          src={eventFlyerUrl || '/og-default.png'}
+          alt={eventData.title}
+          loading="lazy"
+          data-cover-img
+          class="detail-thumb__img"
+        />
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="mono text-xs opacity-60 mb-3"><span data-live="date">{eventData.dateDisplay}</span> // <span data-live="location">{eventData.locationDisplay}</span></p>
+        <h1 class="text-4xl sm:text-5xl md:text-6xl font-black tracking-tighter leading-none" transition:name={`title-${eventData.slug}`}>
+          <span id="live-title">{eventData.title}</span>
+        </h1>
+        <p class="mono text-xs mt-4 opacity-70">// <span data-live="category">{eventData.category}</span></p>
+      </div>
+    </div>
   </section>
 
   <section class="grid grid-cols-1 md:grid-cols-12 gap-0 min-h-[40vh]">
@@ -101,17 +138,17 @@ const eventStructuredData = [
       {!eventData.remark && (
         <p class="mono text-xs uppercase mt-8 opacity-70 hidden" data-remark-row><span class="opacity-50">[ Remark ] </span><span data-live="remark"></span></p>
       )}
-      <div class="mt-8 flex flex-wrap items-center gap-3 action-row">
-        {eventFlyerUrl && (
-          <a href={eventFlyerUrl} target="_blank" rel="noreferrer" data-live="flyer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button">
-            Open Presentation Deck
-          </a>
-        )}
-        {!eventFlyerUrl && (
-          <a href="#" target="_blank" rel="noreferrer" data-live="flyer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button" style="display:none">
-            Open Presentation Deck
-          </a>
-        )}
+      <div
+        class="mt-8 flex flex-wrap items-center gap-3 action-row"
+        data-live="links"
+      >
+        {eventLinks.length > 0
+          ? eventLinks.map((link) => (
+              <a href={link.url} target="_blank" rel="noreferrer" class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button">
+                {link.title}
+              </a>
+            ))
+          : null}
         <button
           type="button"
           class="inline-block mono text-xs border border-white px-3 py-2 uppercase hover:bg-white hover:text-black action-button"

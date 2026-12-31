@@ -17,4 +17,4 @@ User-agent: PerplexityBot
 Allow: /
 
 # Generated sitemap endpoint.
-Sitemap: /sitemap.xml
+Sitemap: https://calendar.warehouse47.com/sitemap.xml

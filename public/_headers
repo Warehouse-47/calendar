@@ -8,3 +8,20 @@
 /admin
   X-Frame-Options: DENY
   Cache-Control: no-store
+
+# Favicons + manifest: immutable content-hashed-enough assets (rename on
+# change); a year of edge caching keeps them off the critical path.
+/favicon-16.png
+  Cache-Control: public, max-age=31536000, immutable
+/favicon-32.png
+  Cache-Control: public, max-age=31536000, immutable
+/favicon-192.png
+  Cache-Control: public, max-age=31536000, immutable
+/favicon-512.png
+  Cache-Control: public, max-age=31536000, immutable
+/apple-touch-icon.png
+  Cache-Control: public, max-age=31536000, immutable
+/favicon.ico
+  Cache-Control: public, max-age=86400
+/site.webmanifest
+  Cache-Control: public, max-age=86400

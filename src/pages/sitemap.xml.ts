@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import portfolioData from '../data/portfolio.generated.json';
-import { getEvents } from '../lib/events';
+import { getEvents, isImageUrl } from '../lib/events';
 
 function getBaseUrl() {
   const configured = String(import.meta.env.PUBLIC_SITE_URL ?? '').trim();
@@ -50,6 +50,22 @@ export const GET: APIRoute = async () => {
 
   const events = (await getEvents()) as Array<{ slug: string }>;
   const eventPaths = events.map((event) => `/events/${event.slug}`);
+  // IMAGE GATE + image-sitemap entries (audit fix 2026-12-31): only true
+  // image URLs (real image files, known image hosts, r2: keys) qualify. The
+  // sheet's Flyer column stores webpages — those are links, not art.
+  const mediaBaseRaw = String(import.meta.env.PUBLIC_R2_MEDIA_BASE ?? '').trim().replace(/\/$/, '');
+  type EventWithMedia = { slug: string; eventFlyer?: string };
+  const eventImages = new Map<string, string>();
+  for (const event of events as EventWithMedia[]) {
+    let raw = String(event.eventFlyer ?? '').trim();
+    if (!raw || /^n\/?a$/i.test(raw)) continue;
+    let url = raw;
+    if (/^r2:/i.test(url)) {
+      if (!mediaBaseRaw) continue;
+      url = `${mediaBaseRaw}/${url.slice(3).replace(/^\//, '')}`;
+    }
+    if (isImageUrl(url)) eventImages.set(event.slug, url);
+  }
   const portfolioCategories = portfolioData.Category ?? [];
   const categoryPaths = portfolioCategories.map((category) => {
     const categorySlug =
@@ -76,17 +92,28 @@ export const GET: APIRoute = async () => {
   const urls = allPaths
     .map((path) => {
       const loc = `${baseUrl}${path}`;
+      const slug = path.startsWith('/events/') ? path.replace('/events/', '') : null;
+      const imageUrl = slug ? eventImages.get(slug) : undefined;
+      const imageLines = imageUrl
+        ? [`    <image:image>`, `      <image:loc>${xmlEscape(imageUrl)}</image:loc>`, `    </image:image>`]
+        : [];
       return [
         '  <url>',
         `    <loc>${xmlEscape(loc)}</loc>`,
+        ...imageLines,
         '  </url>',
       ].join('\n');
     })
     .join('\n');
 
+  const hasImages = eventImages.size > 0;
+  const urlsetOpen = hasImages
+    ? '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+    : '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    urlsetOpen,
     urls,
     '</urlset>',
   ].join('\n');

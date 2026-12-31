@@ -145,7 +145,8 @@ console.log('events-core.js: lifecycle engine (spec 2026-12-10)');
   check('parse year', parseEventDate('2026').precision === 'year');
   check('TBA unparseable', parseEventDate('TBA').date === null);
 
-  check('≤3 days = ACTIVE', computeLifecycle(mk('Sunday, 13 December 2026'), { now: NOW }) === 'ACTIVE');
+  // Owner 2026-12-31: ACTIVE section removed — near-date events are UPCOMING.
+  check('≤3 days = UPCOMING (ACTIVE section retired)', computeLifecycle(mk('Sunday, 13 December 2026'), { now: NOW }) === 'UPCOMING');
   check('4+ days = UPCOMING', computeLifecycle(mk('Monday, 14 December 2026'), { now: NOW }) === 'UPCOMING');
   check('yesterday = HISTORY', computeLifecycle(mk('Wednesday, 09 December 2026'), { now: NOW }) === 'HISTORY');
   check('TBA = TENTATIVE', computeLifecycle(mk('TBA'), { now: NOW }) === 'TENTATIVE');
