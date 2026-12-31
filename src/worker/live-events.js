@@ -712,7 +712,7 @@ ${ldBlocks.split('\n').map((b) => `<script type="application/ld+json">${b}</scri
 <div class="grain-overlay"></div>
 <main>
 <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col md:flex-row md:justify-between md:items-end gap-4">
-<a href="/" class="mono text-xs uppercase opacity-60 hover:opacity-100">[ ← BACK_TO_MANIFEST ]</a>
+<a href="/" class="mono text-xs uppercase opacity-60 hover:opacity-100 back-link">[ ← BACK_TO_MANIFEST ]</a>
 </header>
 <section class="border-b brutalist-border px-4 sm:px-6 md:px-8 py-7 md:py-10 uppercase">
 <div class="detail-hero">

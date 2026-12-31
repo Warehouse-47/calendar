@@ -21,7 +21,7 @@ const entries = (portfolioData.Activation || []).filter(e => (e.Category || 'Gen
 ---
 <Layout title={`${categoryName} | Portfolio`} description={`Activations under ${categoryName}`}>
   <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3">
-    <a href="/portfolio" class="mono text-xs opacity-60 hover:opacity-100">[ &lt;- BACK_TO_PORTFOLIO ]</a>
+    <a href="/portfolio" class="mono text-xs opacity-60 hover:opacity-100 back-link">[ &lt;- BACK_TO_PORTFOLIO ]</a>
     <div class="mono text-xs opacity-50 uppercase">[ CATEGORY_FEED // {categoryName} ]</div>
   </header>
 

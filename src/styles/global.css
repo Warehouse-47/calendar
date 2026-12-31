@@ -85,6 +85,16 @@
     min-height: 48px;
   }
 
+  /* HEADER/section back-links (a.mono anchor at page chrome, top of page):
+     16px tall = brutal mis-taps on phones. Give them invisible tap padding —
+     the inline look stays identical, the tappable area grows to ~36px. */
+  a.mono[href].back-link {
+    min-height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    margin: -0.5rem 0;
+  }
+
   /* Filter selects: roomier tap + readable options sheet */
   select {
     min-height: 44px;
@@ -377,4 +387,28 @@ body.drawer-open {
 .type-filter-button--drawer[data-active='true']:hover {
   background: #ffffff;
   color: #000000;
+}
+
+/* Collaboration-chip links (Instagram / Other / Deck / Portfolio rows): 33px
+   tall on phones. Lives in GLOBAL css — these anchors are worker-rendered
+   (no Astro scope attributes in live-rendered pages). Coarse-pointer only;
+   desktop keeps the compact size. */
+@media (pointer: coarse) {
+  /* Must carry the exemption's OWN classes — a.mono[href]{min-height:0} is
+     (0,2,1) and OUTRANKS .collab-chip-link (0,1,0) even inside @media
+     (media queries never add specificity; established landmine). */
+  a.mono[href].collab-chip-link,
+  .collab-chip-link {
+    min-height: 44px;
+  }
+}
+
+/* Influencer multi-dim filter chips (FILTER_CATEGORY / _NICHE / _TIER bars):
+   35px tall on phones — inside the exemption list in the touch block. Bump to
+   44px on coarse pointers only; desktop compact stays. Scoped component CSS
+   still owns colors/layout (only min-height is lifted here). */
+@media (pointer: coarse) {
+  .category-filter-button {
+    min-height: 44px;
+  }
 }

@@ -60,7 +60,7 @@ async function readSectionSnapshot(env, section) {
 
 function collabLinkBlock(entry) {
   const btn = (href, label) =>
-    `<a href="${esc(href)}" target="_blank" rel="noreferrer" class="inline-flex items-center justify-center border brutalist-border px-5 py-2.5 mono text-xs uppercase hover:bg-black hover:text-white group-hover:bg-black group-hover:text-white">${esc(label)}</a>`;
+    `<a href="${esc(href)}" target="_blank" rel="noreferrer" class="collab-chip-link inline-flex items-center justify-center border brutalist-border px-5 py-2.5 mono text-xs uppercase hover:bg-black hover:text-white group-hover:bg-black group-hover:text-white">${esc(label)}</a>`;
   const parts = [];
   if (entry.instagramLink) parts.push(btn(entry.instagramLink, 'Instagram'));
   if (entry.otherLink) parts.push(btn(entry.otherLink, 'Other'));
@@ -141,8 +141,8 @@ function influencerRowHtml(entry, sheetName) {
           </div>
 
           <div class="lg:col-span-4 flex flex-wrap justify-start lg:justify-end gap-2">
-            ${entry.instagramLink ? `<a href="${esc(entry.instagramLink)}" target="_blank" rel="noreferrer" class="border brutalist-border px-4 py-2 mono text-xs uppercase hover:bg-black hover:text-white group-hover:bg-black group-hover:text-white transition-all">Instagram</a>` : ''}
-            ${entry.portfolioLink || entry.otherLink ? `<a href="${esc(entry.portfolioLink || entry.otherLink)}" target="_blank" rel="noreferrer" class="border brutalist-border px-4 py-2 mono text-xs uppercase hover:bg-black hover:text-white group-hover:bg-black group-hover:text-white transition-all">Portfolio</a>` : ''}
+            ${entry.instagramLink ? `<a href="${esc(entry.instagramLink)}" target="_blank" rel="noreferrer" class="collab-chip-link border brutalist-border px-4 py-2 mono text-xs uppercase hover:bg-black hover:text-white group-hover:bg-black group-hover:text-white transition-all">Instagram</a>` : ''}
+            ${entry.portfolioLink || entry.otherLink ? `<a href="${esc(entry.portfolioLink || entry.otherLink)}" target="_blank" rel="noreferrer" class="collab-chip-link border brutalist-border px-4 py-2 mono text-xs uppercase hover:bg-black hover:text-white group-hover:bg-black group-hover:text-white transition-all">Portfolio</a>` : ''}
           </div>
         </div>
       </article>`;

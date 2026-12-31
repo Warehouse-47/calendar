@@ -26,7 +26,7 @@ const coverImage = String(entry.ImageURL ?? '').trim();
 ---
 <Layout title={`${entry.Title} | Portfolio`} description={entry.About}>
   <header class="p-4 sm:p-6 md:p-8 border-b brutalist-border flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3">
-    <a href="/portfolio" class="mono text-xs opacity-60 hover:opacity-100">[ &lt;- BACK_TO_PORTFOLIO ]</a>
+    <a href="/portfolio" class="mono text-xs opacity-60 hover:opacity-100 back-link">[ &lt;- BACK_TO_PORTFOLIO ]</a>
     <div class="mono text-xs opacity-50 uppercase">[ REVIEW_REPORT // {entry.slug} ]</div>
   </header>
 
