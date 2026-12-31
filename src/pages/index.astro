@@ -256,24 +256,20 @@ const homepageStructuredData = [
                             class="hero-card group flex flex-col"
                             data-hero-rank={event.hero_rank ?? ''}
                         >
-                            <div class="hero-card__media">
-                                {mediaUrl ? (
+                            {mediaUrl && (
+                                <div class="hero-card__media">
                                     <img
                                         src={mediaUrl}
                                         alt={event.title}
                                         loading="lazy"
                                         class="absolute inset-0 h-full w-full object-cover grayscale group-hover:grayscale-0"
                                     />
-                                ) : (
-                                    <div class="media-placeholder" aria-hidden="true">
-                                        <span class="media-placeholder__mark">W·47</span>
-                                    </div>
-                                )}
-                                <span class="absolute top-2 left-2 mono text-[11px] bg-black/80 border border-white/40 px-2 py-1 tracking-[0.2em]">#{event.hero_rank ?? '—'}</span>
-                                {event.status === 'sold_out' && (
-                                    <span class="absolute top-2 right-2 mono text-[11px] bg-black/80 border border-white/40 px-2 py-1 tracking-[0.2em] line-through">Sold out</span>
-                                )}
-                            </div>
+                                    <span class="absolute top-2 left-2 mono text-[11px] bg-black/80 border border-white/40 px-2 py-1 tracking-[0.2em]">#{event.hero_rank ?? '—'}</span>
+                                    {event.status === 'sold_out' && (
+                                        <span class="absolute top-2 right-2 mono text-[11px] bg-black/80 border border-white/40 px-2 py-1 tracking-[0.2em] line-through">Sold out</span>
+                                    )}
+                                </div>
+                            )}
                             <div class="hero-card__body flex-1 flex flex-col justify-between">
                                 <div>
                                     <div class="mono text-xs opacity-60 tracking-[0.08em] uppercase">{event.dateDisplay}</div>
@@ -849,7 +845,11 @@ const homepageStructuredData = [
     .lifecycle-divider {
         position: sticky;
         top: 0;
-        backdrop-filter: blur(4px);
+        /* Owner 2026-12-31: OPACITY — content scrolling under the header
+           must not show through. blur alone still reads as an overlay; an
+           opaque dark surface makes legibility deterministic. */
+        backdrop-filter: none;
+        background: #000000;
     }
     .lifecycle-section.hidden {
         display: none;
@@ -865,6 +865,22 @@ const homepageStructuredData = [
         opacity: 0;
         visibility: hidden;
         pointer-events: none;
+    }
+
+    @media (max-width: 767px) {
+        /* Owner 2026-12-31: 'Warehouse47' was breaking as Warehouse4 / 7 and
+           'Filters' as filter / s. The header flex row squeezes the h1 against
+           the burger; nowrap + a size floor keeps both words intact. */
+        header h1 {
+            white-space: nowrap;
+            font-size: clamp(1.6rem, 9vw, 3.75rem);
+        }
+        .filter-toggle-label {
+            white-space: nowrap;
+        }
+        .filter-toggle {
+            flex: 0 0 auto;
+        }
     }
 
     @media (prefers-reduced-motion: reduce) {

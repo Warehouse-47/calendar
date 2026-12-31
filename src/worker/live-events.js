@@ -166,7 +166,7 @@ function buildEventsContainer(events) {
   for (const section of HOMEPAGE_SECTIONS) {
     const list = sections[section.key];
     parts.push(`<div class="lifecycle-section" data-lifecycle-section="${esc(section.key)}">
-                    <div class="lifecycle-divider flex items-center gap-4 px-4 sm:px-6 md:px-8 py-5 border-b brutalist-border bg-white/[0.03] sticky top-0 z-10 uppercase">
+                    <div class="lifecycle-divider flex items-center gap-4 px-4 sm:px-6 md:px-8 py-5 border-b brutalist-border bg-black sticky top-0 z-10 uppercase">
                         <span class="mono text-xs tracking-[0.3em] uppercase">${esc(section.label)}</span>
                         <span class="mono text-xs opacity-40 tracking-[0.2em]">${list.length} RECORDS</span>
                         <span class="flex-1 border-t brutalist-border opacity-40" aria-hidden="true"></span>
@@ -222,11 +222,11 @@ function heroCardHtml(event, r2Base) {
                             data-city="${esc(n.city || 'Location TBA')}"
                             data-venue="${esc(n.venue || 'Venue TBA')}"
                         >
-                            <div class="hero-card__media">
-                                ${mediaUrl ? `<img src="${esc(mediaUrl)}" alt="${esc(event.title)}" loading="lazy" class="absolute inset-0 h-full w-full object-cover grayscale group-hover:grayscale-0">` : `<div class="media-placeholder" aria-hidden="true"><span class="media-placeholder__mark">W·47</span></div>`}
+                            ${mediaUrl ? `<div class="hero-card__media">
+                                <img src="${esc(mediaUrl)}" alt="${esc(event.title)}" loading="lazy" class="absolute inset-0 h-full w-full object-cover grayscale group-hover:grayscale-0">
                                 <span class="absolute top-2 left-2 mono text-[11px] bg-black/80 border border-white/40 px-2 py-1 tracking-[0.2em]">#${esc(event.hero_rank ?? '—')}</span>
                                 ${strike}
-                            </div>
+                            </div>` : ''}
                             <div class="hero-card__body flex-1 flex flex-col justify-between">
                                 <div>
                                     <div class="mono text-xs opacity-60 tracking-[0.08em] uppercase">${esc(event.dateDisplay)}</div>
